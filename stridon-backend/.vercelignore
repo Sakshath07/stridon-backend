@@ -1,0 +1,13 @@
+# Secrets — never ship to the deploy bundle, set as Vercel env vars instead
+.env
+firebase_credentials.json
+
+# Local-only artifacts
+__pycache__/
+**/__pycache__/
+*.pyc
+models/_stale_backup/
+
+# Local venv, if present
+venv/
+.venv/

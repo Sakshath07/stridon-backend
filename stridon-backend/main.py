@@ -64,9 +64,15 @@ app = FastAPI(
 )
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
+# ALLOWED_ORIGINS is a comma-separated list of exact origins (e.g.
+# "https://stridon.web.app,https://stridon.firebaseapp.com"). Falls back to "*"
+# only when unset, so local dev without the env var still works.
+_allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "").strip()
+ALLOWED_ORIGINS = [o.strip() for o in _allowed_origins_env.split(",") if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],          # Replace with your Next.js domain in production
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
