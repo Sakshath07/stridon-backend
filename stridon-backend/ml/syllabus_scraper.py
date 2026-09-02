@@ -69,10 +69,18 @@ CBSE_FALLBACK = {
         "Science": ["Matter in Our Surroundings", "Is Matter Around Us Pure", "Atoms and Molecules",
                     "Structure of the Atom", "The Fundamental Unit of Life", "Tissues", "Motion", "Force and Laws of Motion",
                     "Gravitation", "Work and Energy", "Sound", "Improvement in Food Resources"],
-        "Social Studies": ["The French Revolution", "Socialism in Europe and the Russian Revolution",
+        # Key is "Social Science", matching backendSubject in boardSubjects.js
+        # exactly (was "Social Studies" — never matched, silently falling
+        # through to the generic placeholder whenever the live scrape failed).
+        "Social Science": ["The French Revolution", "Socialism in Europe and the Russian Revolution",
                             "Nazism and the Rise of Hitler", "India — Size and Location", "Physical Features of India",
                             "Drainage", "Climate", "Natural Vegetation and Wildlife", "Democracy in the Contemporary World",
                             "What is Democracy? Why Democracy?", "Poverty as a Challenge", "People as Resource"],
+        "Computer Science": ["Basic Computer Organisation", "Introduction to the Internet and World Wide Web",
+                             "Introduction to Open Source Software Concepts",
+                             "Emerging Trends — Artificial Intelligence and Machine Learning",
+                             "Getting Started with Python", "Sequence, Selection and Iteration",
+                             "Cyber Safety"],
     },
     "Class 10": {
         "Mathematics": ["Real Numbers", "Polynomials", "Pair of Linear Equations in Two Variables",
@@ -84,10 +92,13 @@ CBSE_FALLBACK = {
                     "How do Organisms Reproduce?", "Heredity and Evolution", "Light — Reflection and Refraction",
                     "The Human Eye and the Colourful World", "Electricity", "Magnetic Effects of Electric Current",
                     "Our Environment"],
-        "Social Studies": ["The Rise of Nationalism in Europe", "Nationalism in India",
+        "Social Science": ["The Rise of Nationalism in Europe", "Nationalism in India",
                             "The Making of a Global World", "Resources and Development", "Water Resources",
                             "Agriculture", "Minerals and Energy Resources", "Power-sharing", "Federalism",
                             "Political Parties", "Development", "Sectors of the Indian Economy"],
+        "Computer Science": ["Networking Fundamentals", "Data Handling using Python — Lists",
+                             "Working with Functions", "Cyber Safety",
+                             "Societal Impact — Digital Footprint and Communication Etiquette"],
     },
 }
 
@@ -210,6 +221,50 @@ IB_FALLBACK = {
                               "Grammar and Vocabulary Building", "Written Expression",
                               "Intercultural Understanding"],
 }
+
+# Curated fallback — a student's chosen second/third language (see
+# ProfileSetup.jsx's LANGUAGES picker). Language-subject structure isn't
+# board-specific the way core subjects are, so this is checked regardless of
+# board. Hindi and Sanskrit get real, class-level-keyed topic areas (the
+# well-known NCERT anthology names — Kshitij/Kritika, Shemushi — rather than
+# a precise chapter-by-chapter list I can't be fully certain of, same
+# honesty principle as IB's "unit strands" below). Every other language a
+# student can pick (Kannada, Tamil, Telugu, Malayalam, Marathi, Gujarati,
+# Bengali, Punjabi, Urdu, Odia, Assamese, French, German) is taught from
+# genuinely different state/board-specific textbooks I have no reliable
+# source for — GENERIC_LANGUAGE_FALLBACK below gives them real, useful
+# skill-area topics instead of fabricating chapter titles I can't verify.
+LANGUAGE_FALLBACK = {
+    "Hindi": {
+        "Class 9": ["Kshitij Bhag 1 — Prose Chapters", "Kshitij Bhag 1 — Poetry",
+                    "Kritika Bhag 1 — Supplementary Reader", "Grammar — Parts of Speech (Shabd Bhed)",
+                    "Grammar — Alankar and Muhavare (Figures of Speech & Idioms)",
+                    "Unseen Passage Comprehension (Apathit Gadyansh)", "Letter Writing and Paragraph Writing"],
+        "Class 10": ["Kshitij Bhag 2 — Prose Chapters", "Kshitij Bhag 2 — Poetry",
+                     "Kritika Bhag 2 — Supplementary Reader", "Grammar — Sentence Formation (Vakya Rachna)",
+                     "Grammar — Samas and Sandhi", "Unseen Passage Comprehension (Apathit Gadyansh)",
+                     "Formal Letter and Notice Writing"],
+    },
+    "Sanskrit": {
+        "Class 9": ["Shemushi — Prose and Verse Lessons", "Grammar — Shabd Roop (Noun Declensions)",
+                    "Grammar — Dhatu Roop (Verb Conjugations)", "Sandhi and Samas",
+                    "Translation — Sanskrit to Hindi/English and Back", "Unseen Passage Comprehension"],
+        "Class 10": ["Shemushi — Prose and Verse Lessons", "Grammar — Karak and Vibhakti (Cases)",
+                     "Grammar — Tenses and Verb Forms", "Sandhi and Samas", "Translation and Composition",
+                     "Unseen Passage Comprehension"],
+    },
+}
+
+KNOWN_LANGUAGES = {
+    "Hindi", "Sanskrit", "Kannada", "Tamil", "Telugu", "Malayalam", "Marathi",
+    "Gujarati", "Bengali", "Punjabi", "Urdu", "Odia", "Assamese", "French", "German",
+}
+
+GENERIC_LANGUAGE_FALLBACK = [
+    "Grammar — Parts of Speech and Sentence Structure", "Reading Comprehension — Prose",
+    "Reading Comprehension — Poetry", "Vocabulary Building", "Composition and Essay Writing",
+    "Letter and Application Writing", "Oral and Listening Skills",
+]
 
 GENERIC_FALLBACK = {
     "mathematics": ["Number systems & algebra", "Geometry & mensuration", "Trigonometry basics",
@@ -450,6 +505,15 @@ def _curated_fallback(board: str, class_level: str, subject: str) -> list | None
         chapters = IB_FALLBACK.get(subject)
         if chapters:
             return chapters
+    # Language subjects aren't board-specific in structure — checked last,
+    # regardless of board, so e.g. a CBSE student's "Hindi" or any board's
+    # "Kannada" still gets real content instead of the single placeholder.
+    if subject in LANGUAGE_FALLBACK:
+        chapters = LANGUAGE_FALLBACK[subject].get(class_level)
+        if chapters:
+            return chapters
+    if subject in KNOWN_LANGUAGES:
+        return GENERIC_LANGUAGE_FALLBACK
     return None
 
 
