@@ -13,6 +13,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ml.syllabus_scraper import get_syllabus
 from ml.question_generator import generate_questions
+from ml.chapter_explainer import generate_explanation
 from firebase_admin_client import get_db
 from usage import record_usage
 
@@ -84,4 +85,31 @@ def questions_generate(req: GenerateQuestionsRequest):
         "freshlyGenerated": freshly_generated,
         "groundedIn": syl.chapters, "syllabusSourceUrl": syl.source_url,
         "syllabusDynamic": syl.dynamic,
+    }
+
+
+@router.get("/chapter-explanation/{board}/{class_level}/{subject}/{chapter}", tags=["Syllabus"])
+def chapter_explanation(board: str, class_level: str, subject: str, chapter: str):
+    db = _db_or_none()
+    # Grounds the explanation in the same real chapter-list context the
+    # question generator uses — not strictly required for the Gemini call
+    # itself, but keeps this endpoint consistent with /questions/generate's
+    # shape and gives the frontend the syllabus source/dynamic flag for free.
+    syl = get_syllabus(db, board, class_level, subject)
+    try:
+        explanation = generate_explanation(db, board, class_level, subject, chapter)
+    except RuntimeError as e:
+        record_usage("gemini_chapter_explanation", ok=False)
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:  # noqa: BLE001 — Gemini/JSON errors, keep the frontend fallback path simple
+        record_usage("gemini_chapter_explanation", ok=False)
+        raise HTTPException(status_code=502, detail=f"Chapter explanation failed: {e}")
+
+    if not explanation.get("cached"):
+        record_usage("gemini_chapter_explanation", ok=True)
+
+    return {
+        "board": board, "classLevel": class_level, "subject": subject, "chapter": chapter,
+        **explanation,
+        "syllabusSourceUrl": syl.source_url, "syllabusDynamic": syl.dynamic,
     }

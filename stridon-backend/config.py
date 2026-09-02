@@ -56,6 +56,10 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 # ── Syllabus scraping / caching ──────────────────────────────────────────────
 SYLLABUS_CACHE_TTL_DAYS = int(os.getenv("SYLLABUS_CACHE_TTL_DAYS", "30"))
 QUESTION_CACHE_TTL_DAYS = int(os.getenv("QUESTION_CACHE_TTL_DAYS", "7"))
+# Chapter explanations change far less often than practice questions do (the
+# underlying syllabus topic doesn't shift week to week), so this gets a much
+# longer TTL than QUESTION_CACHE_TTL_DAYS.
+CHAPTER_EXPLANATION_CACHE_TTL_DAYS = int(os.getenv("CHAPTER_EXPLANATION_CACHE_TTL_DAYS", "60"))
 
 STREAMS = ["Science", "Commerce", "Arts"]
 
