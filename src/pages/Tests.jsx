@@ -10,20 +10,103 @@ import { selectAdaptiveQuestions, computeScore } from '../data/testQuestions'
 import { getSubjectsForBoard, findSubjectMeta, LOCAL_FALLBACK_ID } from '../data/boardSubjects'
 import { useRL } from '../context/RLContext'
 import { useBehaviorTracker } from '../lib/behaviorTracker'
-import { fetchDynamicQuestions } from '../lib/dynamicQuestions'
+import { fetchDynamicQuestions, fetchSyllabus } from '../lib/dynamicQuestions'
 import { getSeenHashes, recordSeenHashes } from '../lib/questionHistory'
+import Loader from '../components/Loader'
 
 export default function Tests() {
   const { user, userProfile } = useAuth()
   const testResults = useTestResults()
   const [phase, setPhase]         = useState('select')
   const [subject, setSubject]     = useState(null)
+  const [chapter, setChapter]     = useState(null)
   const [resultData, setResultData] = useState(null)
 
-  if (phase === 'select') return <SubjectSelect onStart={s => { setSubject(s); setPhase('test') }} userProfile={userProfile} testResults={testResults} />
-  if (phase === 'test')   return <ProctoredTest subject={subject} user={user} userProfile={userProfile} testResults={testResults} onFinish={r => { setResultData(r); setPhase('result') }} />
-  if (phase === 'result') return <TestResult result={resultData} onRetry={() => setPhase('select')} />
+  if (phase === 'select')   return <SubjectSelect onStart={s => { setSubject(s); setChapter(null); setPhase('chapters') }} userProfile={userProfile} testResults={testResults} />
+  if (phase === 'chapters') return <ChapterSelect subject={subject} userProfile={userProfile} onStart={ch => { setChapter(ch); setPhase('test') }} onBack={() => setPhase('select')} />
+  if (phase === 'test')     return <ProctoredTest subject={subject} chapter={chapter} user={user} userProfile={userProfile} testResults={testResults} onFinish={r => { setResultData(r); setPhase('result') }} />
+  if (phase === 'result')   return <TestResult result={resultData} onRetry={() => setPhase('select')} />
   return null
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// CHAPTER SELECT
+// ══════════════════════════════════════════════════════════════════════════
+function ChapterSelect({ subject, userProfile, onStart, onBack }) {
+  const [state, setState] = useState({ loading: true, chapters: [], dynamic: false, note: '' })
+  const [picked, setPicked] = useState(null) // null = All Chapters (Mixed)
+  const skippedRef = useRef(false)
+
+  useEffect(() => {
+    if (!userProfile?.board || !userProfile?.class) { setState({ loading: false, chapters: [], dynamic: false, note: '' }); return }
+    let cancelled = false
+    fetchSyllabus(userProfile.board, userProfile.class, subject.backendSubject || subject.id)
+      .then(data => {
+        if (cancelled) return
+        setState({ loading: false, chapters: (data?.chapters || []).filter(Boolean), dynamic: !!data?.dynamic, note: data?.note || '' })
+      })
+      .catch(() => { if (!cancelled) setState({ loading: false, chapters: [], dynamic: false, note: '' }) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subject.id])
+
+  // Nothing meaningful to choose between (no board data, fetch failed, or a
+  // degenerate single-item list) — skip straight to "all chapters" rather
+  // than block the student on a picker with nothing real to pick.
+  useEffect(() => {
+    if (!state.loading && state.chapters.length <= 1 && !skippedRef.current) {
+      skippedRef.current = true
+      onStart(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.loading, state.chapters.length])
+
+  if (state.loading || state.chapters.length <= 1) return <Loader text={`Loading ${subject.label} chapters…`} />
+
+  return (
+    <div style={{ minHeight: '100vh' }}>
+      <Navbar />
+      <main className="max-w-2xl mx-auto px-4 py-8">
+        <div className="mb-6 animate-slide-up">
+          <div className="badge mb-3">📖 Chapter Focus</div>
+          <h1 style={{ fontFamily: 'DM Sans', fontWeight: 800, fontSize: 26, color: 'var(--ink)', marginBottom: 6 }}>{subject.label} — choose a chapter</h1>
+          <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-3)' }}>
+            {state.dynamic
+              ? `✓ Live from your ${userProfile.board} ${userProfile.class} syllabus`
+              : `Reference syllabus for ${userProfile.board}${state.note ? ` — ${state.note}` : ''}`}
+          </p>
+        </div>
+
+        <div className="space-y-2 mb-6 animate-slide-up stagger-1">
+          <button onClick={() => setPicked(null)}
+                  className="w-full text-left px-5 py-4 rounded-xl transition-all duration-150"
+                  style={{
+                    background: picked === null ? 'var(--primary-bg)' : 'var(--surface)',
+                    border: `1.5px solid ${picked === null ? 'var(--primary)' : 'var(--border)'}`,
+                  }}>
+            <span style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 14, color: picked === null ? 'var(--primary)' : 'var(--ink)' }}>🎲 All Chapters (Mixed)</span>
+            <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-4)', marginTop: 2 }}>A mix of questions across the whole subject</p>
+          </button>
+
+          {state.chapters.map(ch => (
+            <button key={ch} onClick={() => setPicked(ch)}
+                    className="w-full text-left px-5 py-4 rounded-xl transition-all duration-150"
+                    style={{
+                      background: picked === ch ? 'var(--primary-bg)' : 'var(--surface)',
+                      border: `1.5px solid ${picked === ch ? 'var(--primary)' : 'var(--border)'}`,
+                    }}>
+              <span style={{ fontFamily: 'DM Sans', fontWeight: 600, fontSize: 14, color: picked === ch ? 'var(--primary)' : 'var(--ink)' }}>{ch}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-3">
+          <button onClick={onBack} className="btn-ghost flex-1 py-3">← Back</button>
+          <button onClick={() => onStart(picked)} className="btn-primary flex-1 py-3">Continue →</button>
+        </div>
+      </main>
+    </div>
+  )
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -116,7 +199,7 @@ function SubjectSelect({ onStart, userProfile, testResults }) {
 // ══════════════════════════════════════════════════════════════════════════
 // PROCTORED TEST SESSION
 // ══════════════════════════════════════════════════════════════════════════
-function ProctoredTest({ subject, user, userProfile, testResults, onFinish }) {
+function ProctoredTest({ subject, chapter, user, userProfile, testResults, onFinish }) {
   const { setSaveError, refreshNow } = testResults
   const { updateAfterTest, getSubjectRLData, getRecommendation } = useRL()
   const tracker = useBehaviorTracker()
@@ -153,7 +236,7 @@ function ProctoredTest({ subject, user, userProfile, testResults, onFinish }) {
     let cancelled = false
     getSeenHashes(user?.uid, subject.id).then(excludeHashes =>
       fetchDynamicQuestions(userProfile.board, userProfile.class, subject.backendSubject || subject.id, 10, {
-        excludeHashes, difficultyBias: rlAction,
+        excludeHashes, difficultyBias: rlAction, chapter,
       })
     )
       .then(data => {
@@ -434,7 +517,7 @@ function ProctoredTest({ subject, user, userProfile, testResults, onFinish }) {
           <p style={{ fontFamily: 'Inter', fontSize: 11.5, color: questionMeta.source === 'dynamic' ? '#16A34A' : 'var(--ink-4)', marginBottom: 20 }}>
             {questionMeta.loading && '⏳ Checking for board-aligned questions… (can take up to a minute)'}
             {!questionMeta.loading && questionMeta.source === 'dynamic' && (
-              <>✓ Grounded in your {userProfile?.board} {userProfile?.class} syllabus{questionMeta.syllabusDynamic ? ' (live)' : ' (reference)'}</>
+              <>✓ Grounded in your {userProfile?.board} {userProfile?.class} syllabus{questionMeta.syllabusDynamic ? ' (live)' : ' (reference)'}{chapter ? ` · ${chapter}` : ''}</>
             )}
             {!questionMeta.loading && questionMeta.source === 'local' && userProfile?.board && 'Using the standard question bank (board-specific set unavailable right now)'}
           </p>
