@@ -9,19 +9,22 @@
 // one if a provider fails for ANY reason (invalid key, rate limit, service
 // outage — doesn't matter). The chatbot only fully fails if both do.
 //
-// Priority order (first configured wins): Gemini → Groq. Both have genuine
+// Priority order (first configured wins): Groq → Gemini. Both have genuine
 // free tiers with no billing required. OpenAI support was removed — this
-// project runs on Gemini + Groq only now. Gemini goes first so behavior
-// matches the backend's question generator (ml/question_generator.py),
-// which also runs on Gemini — Groq stays as the automatic fallback.
+// project runs on Groq + Gemini only now. Groq goes first: the browser-side
+// Gemini key has been failing 100% of live calls (confirmed via the admin
+// dashboard's per-provider usage counts), so putting it first only added a
+// guaranteed-failed attempt (and latency) before every single reply. Move it
+// back to first once the underlying key/quota issue is diagnosed and fixed —
+// check the browser console for the actual [Gemini] error on a failed call.
 
 import { groqConfigured, groqCall, groqStream } from './providers/groq'
 import { geminiConfigured, geminiCall, geminiStream } from './providers/gemini'
 import { trackUsage, RESOURCES } from './usageTracker'
 
 const PROVIDERS = [
-  { name: 'Gemini', configured: geminiConfigured, call: geminiCall, stream: geminiStream, resource: RESOURCES.GEMINI },
   { name: 'Groq',   configured: groqConfigured,   call: groqCall,   stream: groqStream,   resource: RESOURCES.GROQ },
+  { name: 'Gemini', configured: geminiConfigured, call: geminiCall, stream: geminiStream, resource: RESOURCES.GEMINI },
 ]
 
 // The admin dashboard counts real provider calls, not feature usage — one
