@@ -71,10 +71,8 @@ def _question_hash(text: str) -> str:
 def _call_gemini(prompt: str) -> str:
     if not GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY not set on the backend.")
-    import google.generativeai as genai
-    genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel(GEMINI_MODEL)
-    # request_options timeout is not optional — without it, an unreachable
+    from ml.gemini_client import call_gemini
+    # The timeout below is not optional — without it, an unreachable
     # or slow Gemini backend hangs this call (and the whole /questions/
     # generate request) indefinitely rather than failing fast into the
     # frontend's local-bank fallback (see Tests.jsx's questionMeta.loading
@@ -93,12 +91,13 @@ def _call_gemini(prompt: str) -> str:
     last_err = None
     for attempt in range(2):
         try:
-            resp = model.generate_content(
+            return call_gemini(
                 prompt,
-                generation_config={"response_mime_type": "application/json", "temperature": 0.9},
-                request_options={"timeout": 35},
+                generation_config={"responseMimeType": "application/json", "temperature": 0.9},
+                timeout=35,
+                api_key=GEMINI_API_KEY,
+                model=GEMINI_MODEL,
             )
-            return resp.text
         except Exception as e:  # noqa: BLE001 — retry once regardless of error shape, then surface it
             last_err = e
     raise last_err

@@ -246,9 +246,7 @@ def _structure_chapters_via_ai(raw_text: str, board: str, class_level: str, subj
     if not GEMINI_API_KEY or not raw_text:
         return None
     try:
-        import google.generativeai as genai
-        genai.configure(api_key=GEMINI_API_KEY)
-        model = genai.GenerativeModel(GEMINI_MODEL)
+        from ml.gemini_client import call_gemini
         prompt = (
             f"Below is raw text extracted from the official {board} syllabus document for "
             f"{subject}, {class_level}. Extract ONLY the ordered list of chapter/unit/topic "
@@ -265,11 +263,14 @@ def _structure_chapters_via_ai(raw_text: str, board: str, class_level: str, subj
         # the live scrape itself failed. This path already degrades safely
         # on any failure, so no extra retry loop — just a more realistic
         # single-attempt bound.
-        resp = model.generate_content(
-            prompt, generation_config={"response_mime_type": "application/json", "temperature": 0.2},
-            request_options={"timeout": 35},
+        text = call_gemini(
+            prompt,
+            generation_config={"responseMimeType": "application/json", "temperature": 0.2},
+            timeout=35,
+            api_key=GEMINI_API_KEY,
+            model=GEMINI_MODEL,
         )
-        chapters = json.loads(resp.text)
+        chapters = json.loads(text)
         if isinstance(chapters, list) and 3 <= len(chapters) <= 40 and all(isinstance(c, str) and c.strip() for c in chapters):
             return [c.strip() for c in chapters]
     except Exception:
