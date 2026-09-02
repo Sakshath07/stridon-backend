@@ -9,7 +9,6 @@ import sys
 import joblib
 import numpy as np
 import pandas as pd
-import shap
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import (
@@ -27,7 +26,7 @@ class STRIDONPredictor:
     def __init__(self):
         self._pipeline = None
         self._label_encoder = None
-        self._explainer = None
+        self._baseline: np.ndarray | None = None
         self._feature_names: list[str] = []
 
     def _ensure_loaded(self):
@@ -41,20 +40,17 @@ class STRIDONPredictor:
         self._pipeline = joblib.load(MODEL_PATH)
         self._label_encoder = joblib.load(LABEL_ENCODER_PATH)
 
-        # Build SHAP explainer on the Random Forest inside the VotingClassifier
-        # We use a small background dataset of zeros as reference
-        rf_model = self._pipeline.named_steps["classifier"].estimators_[0]
         preprocessor = self._pipeline.named_steps["preprocessor"]
 
-        # Background data for SHAP (use median-ish values)
+        # Reference/baseline row used for per-feature attribution below
+        # (median-ish values — same reference point the old SHAP explainer used).
         bg = pd.DataFrame(
             [[3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, "ambivert", "visual"]],
             columns=ALL_FEATURES,
         )
-        bg_transformed = preprocessor.transform(bg)
-        self._explainer = shap.TreeExplainer(rf_model, data=bg_transformed, feature_perturbation="interventional")
+        self._baseline = np.asarray(preprocessor.transform(bg))[0]
         self._feature_names = ALL_FEATURES
-        print("✅ STRIDON predictor loaded with SHAP explainer.")
+        print("✅ STRIDON predictor loaded.")
 
     def _df_from_input(self, features: dict) -> pd.DataFrame:
         row = {f: features.get(f, 0) for f in ALL_FEATURES}
@@ -83,28 +79,33 @@ class STRIDONPredictor:
         confidence = float(probs[predicted_idx])
         all_probs = {cls: float(p) for cls, p in zip(classes, probs)}
 
-        # ── SHAP explanation ───────────────────────────────
+        # ── Per-feature attribution ────────────────────────
+        # For each feature, swap in the baseline value and see how much the
+        # predicted class's probability drops — the difference is that
+        # feature's contribution (positive = its actual value pushed the
+        # probability up toward the predicted stream; negative = pushed it
+        # down). This is a leave-one-out ablation against the RandomForest
+        # directly, not true Shapley decomposition (interactions between
+        # features aren't split out), but it's a fast, dependency-free stand-in
+        # for the SHAP explainer this used to use — SHAP's numba/llvmlite
+        # dependencies pushed the deployed function bundle over the platform's
+        # size limit, so this needed to go.
         preprocessor = self._pipeline.named_steps["preprocessor"]
         rf_model = self._pipeline.named_steps["classifier"].estimators_[0]
 
-        X_transformed = preprocessor.transform(df)
-        shap_vals = self._explainer.shap_values(X_transformed, check_additivity=False)  # shape: [n_classes, 1, n_features]
+        X_row = np.asarray(preprocessor.transform(df))[0]
+        actual_prob = float(rf_model.predict_proba(X_row.reshape(1, -1))[0][predicted_idx])
 
-        # Use SHAP values for the predicted class
-        # shap_vals shape varies: list of arrays [n_classes][n_samples, n_features] or [n_samples, n_features, n_classes]
-        if isinstance(shap_vals, list):
-            # list of arrays: one per class, each shape (n_samples, n_features)
-            class_shap = np.array(shap_vals[predicted_idx][0]).flatten()
-        elif shap_vals.ndim == 3:
-            # shape (n_samples, n_features, n_classes)
-            class_shap = shap_vals[0, :, predicted_idx].flatten()
-        else:
-            # shape (n_samples, n_features)
-            class_shap = shap_vals[0].flatten()
+        contributions = []
+        for i in range(len(X_row)):
+            perturbed = X_row.copy()
+            perturbed[i] = self._baseline[i]
+            perturbed_prob = float(rf_model.predict_proba(perturbed.reshape(1, -1))[0][predicted_idx])
+            contributions.append(actual_prob - perturbed_prob)
 
-        # Build (feature, shap_value, actual_value) tuples
+        # Build (feature, contribution, actual_value) tuples
         shap_tuples = [
-            (self._feature_names[i], float(class_shap[i]), features.get(self._feature_names[i], 0))
+            (self._feature_names[i], float(contributions[i]), features.get(self._feature_names[i], 0))
             for i in range(len(self._feature_names))
         ]
 
