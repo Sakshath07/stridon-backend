@@ -1,0 +1,31 @@
+{
+  "cv_accuracy_mean": 0.8916666666666668,
+  "cv_accuracy_std": 0.02041241452319316,
+  "test_accuracy": 0.9125,
+  "per_class_metrics": {
+    "Arts": {
+      "precision": 0.9259259259259259,
+      "recall": 0.9433962264150944,
+      "f1": 0.9345794392523364
+    },
+    "Commerce": {
+      "precision": 0.75,
+      "recall": 0.6363636363636364,
+      "f1": 0.6885245901639344
+    },
+    "Science": {
+      "precision": 0.9423076923076923,
+      "recall": 0.9702970297029703,
+      "f1": 0.9560975609756097
+    }
+  },
+  "classes": [
+    "Arts",
+    "Commerce",
+    "Science"
+  ],
+  "n_train": 960,
+  "n_test": 240,
+  "n_total": 1200,
+  "trained_at": "2026-08-28T11:00:38.144178Z"
+}

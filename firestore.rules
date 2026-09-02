@@ -1,0 +1,158 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── admin ────────────────────────────────────────────────────────────
+    // A signed-in user is an admin iff a doc with their uid exists in
+    // adminAccess. That doc is never client-writable — see
+    // stridon-backend/scripts/grant_admin.py, which is the only thing that
+    // creates one, using firebase-admin's service-account credentials
+    // (which bypass these rules entirely). This is the real enforcement
+    // boundary for the admin dashboard: it runs entirely on Firebase's
+    // servers, not on anything the browser can be trusted to check itself.
+    function isAdmin() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/adminAccess/$(request.auth.uid));
+    }
+
+    match /adminAccess/{uid} {
+      // A user may check only their OWN admin status (so the client can ask
+      // "am I an admin" without being able to enumerate who else is one).
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // ── users ────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      allow get:  if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();  // only admin ever queries the whole collection
+      // isAdmin() added so the dashboard's "delete student" action (see
+      // Admin.jsx) can remove a user's doc directly via the client SDK,
+      // without needing the backend process running — same trust boundary
+      // as every read above, just extended to writes/deletes for admins.
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── testResults ──────────────────────────────────────────────────────
+    // Simplified rule: any authenticated user can create/read their own results
+    // The uid field in the document must match the authenticated user
+    match /testResults/{docId} {
+      allow create: if request.auth != null
+                    && request.resource.data.uid == request.auth.uid;
+      allow read:   if request.auth != null
+                    && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update, delete: if request.auth != null
+                    && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // ── pulseChecks ──────────────────────────────────────────────────────
+    // Phase 2 "drift re-check" entries — same shape/trust as testResults:
+    // a student can create their own and read their own; nobody but admin
+    // edits or deletes a past pulse (e.g. as part of removing a student).
+    match /pulseChecks/{docId} {
+      allow create: if request.auth != null
+                    && request.resource.data.uid == request.auth.uid;
+      allow read:   if request.auth != null
+                    && (resource.data.uid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // ── questionHistory ──────────────────────────────────────────────────
+    // Per-student "which questions have I already seen" (see
+    // src/lib/questionHistory.js) — same self-or-admin shape as streaks
+    // below, keyed by uid directly rather than an auto-id doc.
+    match /questionHistory/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── streaks ──────────────────────────────────────────────────────────
+    match /streaks/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── confidence ───────────────────────────────────────────────────────
+    // Phase D's two-axis confidence score (see src/lib/confidence.js) —
+    // same self-or-admin shape as streaks above.
+    match /confidence/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── dailyTasks ───────────────────────────────────────────────────────
+    match /dailyTasks/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── improvement ──────────────────────────────────────────────────────
+    match /improvement/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ── rl_state ─────────────────────────────────────────────────────────
+    // The adaptive-difficulty Q-learning engine's persisted table
+    // (RLContext.jsx). Had no rule at all until now — every save was
+    // silently hitting the catch-all deny below, so the "learning" reset
+    // to a blank table every session instead of persisting across logins.
+    match /rl_state/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── achievements ─────────────────────────────────────────────────────
+    match /achievements/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // ── resourceUsage ────────────────────────────────────────────────────
+    // Per-resource call counters for the admin dashboard (see
+    // stridon-backend/usage.py). Only the backend's service-account
+    // credentials increment these (bypassing rules); admin can read them
+    // live so the dashboard doesn't need that backend running just to be
+    // viewed.
+    match /resourceUsage/{key} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ── shareLinks ───────────────────────────────────────────────────────
+    // Phase 5 "shareable Pressure Check" — same exact-get-by-id/never-list
+    // shape already used for adminAccess above, applied to a student's own
+    // capability links instead of admin status. `token` is a client-
+    // generated crypto.randomUUID() (122 bits) — knowing the token IS the
+    // authorization, so nobody who doesn't have the exact link can ever see
+    // it, and blanket `list` stays denied so nobody can enumerate anyone
+    // else's shared links either.
+    match /shareLinks/{token} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      // Anonymous, by exact token only — this is what makes the public
+      // /shared/pressure/:token page work with no sign-in.
+      allow get:    if resource.data.revoked != true && resource.data.expiresAt > request.time;
+      // Owner-only, scoped by their own uid — powers the "manage your
+      // shared links" panel without exposing anyone else's.
+      allow list:   if request.auth != null && resource.data.uid == request.auth.uid;
+      allow update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    // ── liveCareerData ───────────────────────────────────────────────────
+    // Public read-only cache of "live" facts (exam dates, salary/trend notes)
+    // keyed by career slug. Readable by anyone (incl. signed-out users
+    // browsing career info); writable by any signed-in user for now since
+    // this is a solo-dev project with no admin-claim setup yet.
+    // TODO: once you add a custom "admin" claim, tighten write to
+    // `request.auth.token.admin == true` so random signed-in users can't
+    // overwrite the cache.
+    match /liveCareerData/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
