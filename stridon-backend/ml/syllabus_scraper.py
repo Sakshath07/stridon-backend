@@ -91,6 +91,126 @@ CBSE_FALLBACK = {
     },
 }
 
+# Curated fallback — real ICSE Class 9/10 topic lists (as of recent ICSE
+# academic sessions). ICSE's syllabus differs enough from NCERT/CBSE that it
+# needs its own set rather than reusing CBSE_FALLBACK. Used only when the
+# live scrape+AI extraction above fails for these subjects.
+ICSE_FALLBACK = {
+    "Class 9": {
+        "Physics": ["Measurements and Experimentation", "Motion in One Dimension", "Laws of Motion",
+                    "Fluids", "Heat and Energy", "Light", "Sound", "Electricity and Magnetism"],
+        "Chemistry": ["The Language of Chemistry", "Chemical Changes and Reactions", "Water",
+                      "Atomic Structure and Chemical Bonding", "The Periodic Table",
+                      "Study of the First Element — Hydrogen", "Study of Gas Laws", "Atmospheric Pollution"],
+        "Biology": ["Basic Biology — Cell and Tissues", "Flowering Plants — Morphology",
+                    "Diversity of Living Organisms", "Human Anatomy and Physiology I — Digestive System",
+                    "Skeletal System and Joints", "Health Organisations"],
+        "History & Civics": ["The Age of Revolutions", "The Industrial Revolution",
+                              "Rise of Nationalism in Europe", "Colonisation and Imperialism",
+                              "The First War of Independence (1857)", "Local Self-Government — Rural",
+                              "Local Self-Government — Urban"],
+        "Geography": ["Location, Extent and Physical Features of India", "Drainage Systems", "Climate",
+                      "Soil", "Natural Vegetation", "Agriculture", "Mineral and Power Resources",
+                      "Map Work and Map Reading"],
+        "Computer Applications": ["Fundamentals of Computers", "Number Systems", "Boolean Algebra Basics",
+                                   "Introduction to Programming Concepts", "Getting Started with Java",
+                                   "Flow of Control — Conditionals and Loops"],
+        "Mathematics": ["Pure Arithmetic — Rational and Irrational Numbers", "Compound Interest",
+                        "Expansions and Factorisation", "Simultaneous Linear Equations",
+                        "Indices and Logarithms", "Triangles — Congruence and Inequalities",
+                        "Rectilinear Figures", "Circle", "Statistics", "Mean and Median",
+                        "Trigonometrical Ratios", "Coordinate Geometry"],
+    },
+    "Class 10": {
+        "Physics": ["Force, Work, Power and Energy", "Light — Refraction Through a Lens",
+                    "Sound — Reflection and Echoes", "Electricity and Magnetism", "Heat — Calorimetry",
+                    "Modern Physics — Radioactivity"],
+        "Chemistry": ["Periodic Properties and Variation of Properties", "Chemical Bonding",
+                      "Study of Acids, Bases and Salts", "Analytical Chemistry",
+                      "Mole Concept and Stoichiometry", "Electrolysis", "Metallurgy",
+                      "Study of Compounds — Hydrogen Chloride, Ammonia, Nitric Acid, Sulphuric Acid",
+                      "Organic Chemistry", "Practical Chemistry"],
+        "Biology": ["Cell Division", "Genetics — Some Basic Fundamentals",
+                    "Absorption by Roots — Transport of Water and Minerals in Plants", "Transpiration",
+                    "Photosynthesis", "Chemical Coordination in Plants — Plant Hormones",
+                    "Human Anatomy and Physiology II — Circulatory, Excretory, Nervous, Endocrine Systems",
+                    "The Reproductive System", "Population — Growth and Impact on Environment", "Pollution"],
+        "History & Civics": ["The Age of Nationalism in Europe", "Society and Economy under Colonial Rule",
+                              "The First World War", "Rise of Nazism and Hitler",
+                              "The League of Nations and the United Nations",
+                              "The Nationalist Movement in Indo-China", "The Union Legislature — Parliament",
+                              "The Union Executive — President, Prime Minister and Cabinet",
+                              "The Judiciary — Supreme Court", "The Union and Its Territory"],
+        "Geography": ["Location, Extent, Time and Frontiers", "Structure and Physiography",
+                      "Climate — Weather and Climate Variations", "Water Resources", "Natural Vegetation",
+                      "Agriculture", "Mineral and Energy Resources", "Manufacturing Industries",
+                      "Waste Generation and Management", "Map Work and Practical Geography"],
+        "Computer Applications": ["Review of Java Basics", "Inheritance in Java", "User-Defined Methods",
+                                   "Constructors", "Library Classes — Math, String, Wrapper Classes",
+                                   "Arrays — One and Two Dimensional", "Encapsulation"],
+        "Mathematics": ["Goods and Services Tax (GST)", "Banking — Recurring Deposit Accounts",
+                        "Shares and Dividends", "Linear Inequations", "Quadratic Equations",
+                        "Ratio and Proportion", "Factorisation of Polynomials", "Matrices",
+                        "Arithmetic and Geometric Progressions", "Coordinate Geometry — Reflection",
+                        "Section and Mid-Point Formula", "Equation of a Line", "Similarity",
+                        "Loci", "Circles", "Constructions", "Mensuration", "Trigonometric Identities",
+                        "Heights and Distances", "Graphical Representation", "Measures of Central Tendency",
+                        "Probability"],
+    },
+}
+
+# Curated fallback — Cambridge IGCSE topic lists (mirrors the well-known
+# structure of Cambridge's own published syllabuses — 0625 Physics, 0620
+# Chemistry, 0610 Biology, 0580 Mathematics, 0500 First Language English,
+# 0478 Computer Science). Cambridge doesn't split content by "Class 9" vs
+# "Class 10" the way Indian boards do, so one list per subject is used
+# regardless of class_level, matching how the rest of the app already
+# treats this board.
+CAMBRIDGE_FALLBACK = {
+    "Physics": ["Motion, Forces and Energy", "Thermal Physics", "Waves", "Electricity and Magnetism",
+                "Nuclear Physics", "Space Physics"],
+    "Chemistry": ["States of Matter", "Atoms, Elements and Compounds", "Stoichiometry", "Electrochemistry",
+                  "Chemical Energetics", "Rates of Reaction and Reversible Reactions", "Acids, Bases and Salts",
+                  "The Periodic Table", "Metals", "Chemistry of the Environment", "Organic Chemistry",
+                  "Experimental Techniques and Chemical Analysis"],
+    "Biology": ["Characteristics and Classification of Living Organisms", "Cell Structure and Organisation",
+                "Movement In and Out of Cells", "Biological Molecules", "Enzymes", "Plant Nutrition",
+                "Human Nutrition", "Transport in Plants", "Transport in Animals", "Diseases and Immunity",
+                "Gas Exchange in Humans", "Respiration", "Coordination and Response", "Reproduction",
+                "Inheritance", "Variation and Selection", "Organisms and Their Environment",
+                "Human Influences on Ecosystems"],
+    "Mathematics": ["Number", "Algebra and Graphs", "Coordinate Geometry", "Geometry", "Mensuration",
+                    "Trigonometry", "Vectors and Transformations", "Probability", "Statistics"],
+    "English": ["Reading — Fiction and Non-Fiction Comprehension", "Directed Writing", "Summary Writing",
+                "Descriptive and Narrative Composition", "Language Analysis — Tone, Style and Structure"],
+    "Computer Science": ["Data Representation", "Communication and Internet Technologies",
+                          "Hardware and Software", "Security", "Ethics and Environmental Impact of Technology",
+                          "Algorithm Design and Problem Solving", "Programming", "Databases", "Boolean Logic"],
+}
+
+# Curated fallback — IB MYP subjects, deliberately framed as "unit strands"
+# rather than fabricated sequential chapters: MYP is genuinely organised
+# around key concepts and inquiry statements, not a fixed chapter sequence
+# the way NCERT/ICSE/Cambridge are — see get_syllabus()'s note for this board.
+IB_FALLBACK = {
+    "Sciences": ["Biology — Cells and Life Processes", "Biology — Human Body Systems",
+                 "Biology — Genetics and Evolution", "Biology — Ecology and Ecosystems",
+                 "Chemistry — Atomic Structure and the Periodic Table", "Chemistry — Bonding and Reactions",
+                 "Chemistry — Acids, Bases and Stoichiometry", "Physics — Forces and Motion",
+                 "Physics — Energy and Work", "Physics — Waves and Electromagnetism",
+                 "Physics — Electricity and Circuits", "Scientific Inquiry — Investigation and Data Analysis"],
+    "Individuals and Societies": ["History — Causes and Effects of Change", "Geography — Global Interactions",
+                                   "Geography — Human-Environment Systems", "Economics — Systems and Choices",
+                                   "Economics — Global Trade and Development",
+                                   "Civics — Governance, Rights and Responsibilities"],
+    "Language & Literature": ["Analysing Prose, Poetry and Drama", "Genre and Context Studies",
+                               "Creative Writing", "Analytical and Argumentative Writing",
+                               "Oral Communication and Presentation Skills", "Comparative Literature Study"],
+    "Language Acquisition": ["Listening and Speaking Fundamentals", "Reading Comprehension",
+                              "Grammar and Vocabulary Building", "Written Expression",
+                              "Intercultural Understanding"],
+}
+
 GENERIC_FALLBACK = {
     "mathematics": ["Number systems & algebra", "Geometry & mensuration", "Trigonometry basics",
                      "Statistics & probability", "Coordinate geometry"],
@@ -128,16 +248,42 @@ def _absolute(url, base):
     return root + ("/" + url.lstrip("/"))
 
 
+# Overseas-centre syllabus variants that sit on the same index pages as the
+# main India syllabus and can share a subject keyword in their filename
+# (e.g. ICSE's "7.-History-Civics-Thailand.pdf" alongside the real
+# "ICSE-History-Civics.pdf") — excluded so a future page-ordering change
+# can't silently pick the wrong regional variant.
+_OVERSEAS_VARIANT_MARKERS = ("thailand", "singapore", "uae", "overseas")
+
+
+def _is_overseas_variant(url: str) -> bool:
+    low = url.lower()
+    return any(marker in low for marker in _OVERSEAS_VARIANT_MARKERS)
+
+
 def _find_pdf_link_cbse(html: str, base_url: str, subject: str) -> str | None:
     soup = BeautifulSoup(html, "html.parser")
     subject_key = subject.lower().split()[0]
+    candidates = []
     for a in soup.find_all("a", href=True):
         text = a.get_text(strip=True).lower()
         href = a["href"]
+        if ".pdf" not in href.lower():
+            continue
         if subject_key in text.replace("_", " ") or subject_key in href.lower():
-            if ".pdf" in href.lower():
-                return _absolute(href, base_url)
-    return None
+            candidates.append(_absolute(href, base_url))
+    if not candidates:
+        return None
+    # Prefer whichever candidate has the latest dated variant (e.g.
+    # "Mathematics_Sec_2019-20.pdf") if more than one is ever listed —
+    # mirrors _find_pdf_link_cambridge's same tie-breaking below. Today CBSE
+    # only lists one dated variant per Class 9/10 subject, so this is
+    # forward-looking rather than fixing a current failure.
+    def year_key(url):
+        m = re.search(r"(20\d\d)-(\d\d)", url)
+        return int(m.group(1)) if m else 0
+    candidates.sort(key=year_key, reverse=True)
+    return candidates[0]
 
 
 def _find_pdf_link_icse(html: str, base_url: str, subject: str) -> str | None:
@@ -146,7 +292,7 @@ def _find_pdf_link_icse(html: str, base_url: str, subject: str) -> str | None:
     soup = BeautifulSoup(html, "html.parser")
     for a in soup.find_all("a", href=True):
         href = a["href"]
-        if ".pdf" in href.lower() and subject_key in href.lower():
+        if ".pdf" in href.lower() and subject_key in href.lower() and not _is_overseas_variant(href):
             return _absolute(href, base_url)
     # Elementor pattern actually in use as of writing: the PDF URL sits in a
     # data-ra-element-link="{...&quot;url&quot;:&quot;https:\/\/...pdf&quot;...}"
@@ -160,7 +306,7 @@ def _find_pdf_link_icse(html: str, base_url: str, subject: str) -> str | None:
     ):
         for m in re.finditer(pattern, html, re.IGNORECASE):
             url = m.group(1).replace("\\/", "/")
-            if subject_key in url.lower():
+            if subject_key in url.lower() and not _is_overseas_variant(url):
                 return _absolute(url, base_url)
     return None
 
@@ -278,6 +424,35 @@ def _structure_chapters_via_ai(raw_text: str, board: str, class_level: str, subj
     return None
 
 
+def _curated_fallback(board: str, class_level: str, subject: str) -> list | None:
+    """
+    Board-specific curated chapter lists, checked before the generic
+    catch-all. CBSE and State Board share CBSE's real NCERT chapter list —
+    State Board isn't one board (28+ different state boards), but most
+    commonly align close to NCERT for these core subjects, so it's a far
+    better reference than a single generic line. ICSE is class-level-keyed
+    like CBSE; Cambridge and IB aren't split by class level (see their
+    dicts' own comments above for why).
+    """
+    if board in ("CBSE", "State Board"):
+        chapters = CBSE_FALLBACK.get(class_level, {}).get(subject)
+        if chapters:
+            return chapters
+    if board == "ICSE":
+        chapters = ICSE_FALLBACK.get(class_level, {}).get(subject)
+        if chapters:
+            return chapters
+    if board == "Cambridge (IGCSE)":
+        chapters = CAMBRIDGE_FALLBACK.get(subject)
+        if chapters:
+            return chapters
+    if board == "IB":
+        chapters = IB_FALLBACK.get(subject)
+        if chapters:
+            return chapters
+    return None
+
+
 def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResult:
     key = _cache_key(board, class_level, subject)
     now = time.time()
@@ -307,7 +482,7 @@ def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResu
             note = "Found the official syllabus PDF but couldn't reliably extract a chapter list from it — using the reference syllabus instead."
 
     if chapters is None:
-        chapters = CBSE_FALLBACK.get(class_level, {}).get(subject) if board == "CBSE" else None
+        chapters = _curated_fallback(board, class_level, subject)
         if chapters is None:
             subj_id = subject.lower().replace(" ", "_")
             chapters = GENERIC_FALLBACK.get(subj_id, [f"{subject} — core topics ({board})"])
@@ -315,7 +490,16 @@ def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResu
                 note = f"No board-wide scrapable syllabus source for {board}; using a topic-level outline." if board not in BOARD_SOURCES \
                     else f"No detailed reference syllabus curated yet for {board}/{subject}; using a topic-level outline."
         elif not note:
-            note = "Live scrape found no usable chapter source for this subject — using the curated reference syllabus instead."
+            if board == "State Board":
+                note = ("No single scrapable source exists across India's 28+ individual State Boards — using "
+                        "NCERT/CBSE-aligned chapters as the closest available reference, since most state "
+                        "boards commonly follow similar content for these core subjects.")
+            elif board == "IB":
+                note = ("IB's detailed MYP curriculum guides sit behind a school-login programme resource centre, "
+                        "not a public site — using representative unit strands instead of a fixed chapter list, "
+                        "since MYP is organised around key concepts and inquiry rather than sequential chapters.")
+            else:
+                note = "Live scrape found no usable chapter source for this subject — using the curated reference syllabus instead."
 
     result = SyllabusResult(
         board=board, class_level=class_level, subject=subject, chapters=chapters,
