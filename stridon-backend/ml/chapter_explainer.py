@@ -26,6 +26,8 @@ PROMPT_TEMPLATE = """You are an expert tutor explaining a single chapter to an I
 
 Explain the concepts genuinely taught under this chapter title, the way a knowledgeable tutor would teach it fresh — in your own words. Do not copy or closely paraphrase any specific textbook's exact wording or passages; write an original explanation of the same underlying concepts.
 
+Formatting rule — this renders as plain text in a student's browser, with NO math-typesetting support: never use LaTeX syntax of any kind (no $...$, no \\(...\\), no \\[...\\], no \\times, \\div, \\frac, \\sqrt, \\boxed, \\text{{}}, superscript/subscript commands, or any other backslash command). Write every expression in plain readable text instead — e.g. "a = bq + r", "2^2 x 3 x 5" or "2 to the power 2 times 3 times 5", "the square root of 2", "HCF x LCM = a x b". If you catch yourself typing a backslash or a dollar sign for math, stop and rewrite it in plain words/symbols.
+
 Respond ONLY with a JSON object, no markdown fences, no commentary, in exactly this shape:
 {{
   "overview": "1-2 sentence summary of what this chapter covers",
@@ -102,7 +104,7 @@ def _validate(parsed: dict) -> dict:
     }
 
 
-def generate_explanation(db, board: str, class_level: str, subject: str, chapter: str) -> dict:
+def generate_explanation(db, board: str, class_level: str, subject: str, chapter: str, force_refresh: bool = False) -> dict:
     """
     Returns {..explanation fields.., "cached": bool}. Raises RuntimeError/
     ValueError on total failure (no Gemini key, or Gemini never returns
@@ -112,7 +114,7 @@ def generate_explanation(db, board: str, class_level: str, subject: str, chapter
     key = _cache_key(board, class_level, subject, chapter)
     now = time.time()
 
-    if db is not None:
+    if db is not None and not force_refresh:
         try:
             snap = db.collection("chapterExplanations").document(key).get()
             if snap.exists:

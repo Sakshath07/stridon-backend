@@ -89,7 +89,7 @@ def questions_generate(req: GenerateQuestionsRequest):
 
 
 @router.get("/chapter-explanation/{board}/{class_level}/{subject}/{chapter}", tags=["Syllabus"])
-def chapter_explanation(board: str, class_level: str, subject: str, chapter: str):
+def chapter_explanation(board: str, class_level: str, subject: str, chapter: str, forceRefresh: bool = False):
     db = _db_or_none()
     # Grounds the explanation in the same real chapter-list context the
     # question generator uses — not strictly required for the Gemini call
@@ -97,7 +97,7 @@ def chapter_explanation(board: str, class_level: str, subject: str, chapter: str
     # shape and gives the frontend the syllabus source/dynamic flag for free.
     syl = get_syllabus(db, board, class_level, subject)
     try:
-        explanation = generate_explanation(db, board, class_level, subject, chapter)
+        explanation = generate_explanation(db, board, class_level, subject, chapter, force_refresh=forceRefresh)
     except RuntimeError as e:
         record_usage("gemini_chapter_explanation", ok=False)
         raise HTTPException(status_code=503, detail=str(e))
