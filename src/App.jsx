@@ -22,6 +22,7 @@ import Progress          from './pages/Progress'
 import StreamExplanation from './pages/StreamExplanation'
 import StudyPlanner      from './pages/StudyPlanner'
 import Guidance          from './pages/Guidance'
+import Learn             from './pages/Learn'
 import Admin             from './pages/Admin'
 import AdminLogin        from './pages/AdminLogin'
 import SharedPressureCheck from './pages/SharedPressureCheck'
@@ -58,6 +59,7 @@ function AppRoutes() {
       <Route path="/progress"           element={<ProtectedRoute><Progress /></ProtectedRoute>} />
       <Route path="/stream-explanation" element={<ProtectedRoute><StreamExplanation /></ProtectedRoute>} />
       <Route path="/plan"               element={<ProtectedRoute><StudyPlanner /></ProtectedRoute>} />
+      <Route path="/learn"              element={<ProtectedRoute><Learn /></ProtectedRoute>} />
       <Route path="/achievements"       element={<ProtectedRoute><Achievements /></ProtectedRoute>} />
 
       <Route path="/" element={<Navigate to="/dashboard" replace />} />

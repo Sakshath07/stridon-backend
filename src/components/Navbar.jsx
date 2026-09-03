@@ -8,6 +8,7 @@ import Logo from './Logo'
 const NAV = [
   { label: 'Dashboard',  path: '/dashboard' },
   { label: 'Tests',      path: '/tests' },
+  { label: 'Learn',      path: '/learn' },
   { label: 'AI Insights',path: '/stream-explanation' },
   { label: 'Progress',   path: '/progress' },
   { label: 'Study Plan', path: '/plan' },

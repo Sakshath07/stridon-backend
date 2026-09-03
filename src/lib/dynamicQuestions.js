@@ -52,3 +52,20 @@ export async function fetchDynamicQuestions(board, classLevel, subjectId, count 
   const data = await res.json()
   return data // { questions, groundedIn, syllabusSourceUrl, syllabusDynamic, freshlyGenerated }
 }
+
+export async function fetchChapterExplanation(board, classLevel, subjectId, chapter) {
+  const subject = SUBJECT_LABELS[subjectId] || subjectId
+  const url = `${ML_API_URL}/api/v1/chapter-explanation/${encodeURIComponent(board)}/${encodeURIComponent(classLevel)}/${encodeURIComponent(subject)}/${encodeURIComponent(chapter)}`
+  const res = await fetch(url, {
+    // Cache miss triggers up to 2 Gemini attempts at 35s each on the backend
+    // (see ml/chapter_explainer.py) — same reasoning as fetchDynamicQuestions
+    // above for why this needs a long timeout. Cache hits return in well
+    // under a second regardless.
+    signal: AbortSignal.timeout(80000),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.detail || `chapter-explanation HTTP ${res.status}`)
+  }
+  return res.json() // { overview, sections, keyTerms, examples, summary, cached, syllabusSourceUrl, syllabusDynamic }
+}
