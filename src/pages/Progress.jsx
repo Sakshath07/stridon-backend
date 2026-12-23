@@ -1,10 +1,38 @@
 // src/pages/Progress.jsx — Full analytics: charts, improvement, subject mastery
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useStreak } from '../context/StreakContext'
 import { useTestResults } from '../context/TestResultsContext'
 import Navbar from '../components/Navbar'
 import TiltCard from '../components/TiltCard'
+import { subscribeConfidence } from '../lib/confidence'
+import { SKILL_META, SKILL_TARGET } from '../data/skillMeta'
+import { SKILL_CATALOG } from '../data/skillCatalog'
+import { readStoredBackendResult } from '../lib/streamResult'
+import { predictStream } from '../lib/mlPredictor'
+
+// Same stream keys/labels as Dashboard.jsx's STREAM_INFO — kept local here
+// since only the name + "why start now" framing is needed for the catalog.
+const SKILL_STREAM_COPY = {
+  stem:       { name: 'Engineering/Science', reason: 'entrance-exam competition (JEE/NEET) is fierce, so hands-on technical skills built now compound for years' },
+  commerce:   { name: 'Commerce',            reason: 'the earlier you get comfortable with real business tools, the more job- and internship-ready you\'ll be by Class 12' },
+  arts:       { name: 'Arts',                reason: 'a strong portfolio of writing/communication work takes years to build — starting now means having one by the time you apply' },
+  humanities: { name: 'Humanities',          reason: 'a strong portfolio of writing/communication work takes years to build — starting now means having one by the time you apply' },
+}
+
+// ── Skill Gap Analysis: the 5 soft skills already tracked per-student in
+// lib/confidence.js (seeded from the questionnaire, nudged by quiz results)
+// had a real data pipeline but nowhere in the UI rendered them as an
+// explicit "here's your gap, here's what to do about it" view — this closes
+// that loop instead of leaving the data collected-but-unseen.
+const SKILL_ACTIVITIES = {
+  analytical: ['Solve 5 logic/math puzzles a week (e.g. GMAT-style data sufficiency)', 'Play strategy games that reward planning ahead (chess, Sudoku)', 'Practice breaking a real problem into a numbered list of sub-steps before solving it'],
+  creativity: ['Keep a daily "3 ideas" journal on any topic, no judging quality', 'Try a new creative medium for 15 min/day (sketching, writing, music)', 'Take a familiar object/story and reimagine it with one constraint changed'],
+  leadership: ['Take charge of organising one small group activity or event', 'Volunteer to lead a class project or study group', 'Practice giving clear, specific feedback to a peer on their work'],
+  communication: ['Join a debate club or do 1 round of extempore speaking weekly', 'Explain a topic you just learned to someone else, out loud, from memory', 'Write a short daily journal entry — writing clarity feeds speaking clarity'],
+  problem_solving: ['Do one "how would you fix this?" real-world exercise a week', 'Try competitive programming or puzzle-hunt problems at your level', 'When stuck on homework, write down 3 different approaches before picking one'],
+}
 
 const SUBJECT_COLORS = {
   mathematics:    '#4F6EF7',
@@ -27,6 +55,17 @@ export default function Progress() {
   const { streakData, xp, level, dailyTasks } = useStreak()
   const { results: tests, loading, saveError } = useTestResults()
   const [activeTab, setActiveTab] = useState('overview')
+  const [skills, setSkills] = useState(null)
+
+  const streamResult = readStoredBackendResult() || predictStream(userProfile, tests)
+  const recommendedStream = streamResult?.recommended || null
+
+  useEffect(() => {
+    const uid = userProfile?.uid
+    if (!uid) return
+    const unsub = subscribeConfidence(uid, data => setSkills(data.skills || {}), () => setSkills({}))
+    return unsub
+  }, [userProfile?.uid])
 
   // ── Derived stats ──────────────────────────────────────────────────────
   const bySubject = tests.reduce((acc, t) => {
@@ -48,7 +87,7 @@ export default function Progress() {
   const weakSubjects  = subjectStats.filter(s => s.avgScore < 60)
   const strongSubjects = subjectStats.filter(s => s.avgScore >= 75)
 
-  const TABS = ['overview', 'subjects', 'engagement', 'improvement']
+  const TABS = ['overview', 'subjects', 'skills', 'engagement', 'improvement']
 
   return (
     <div style={{ minHeight: '100vh' }}>
@@ -96,10 +135,86 @@ export default function Progress() {
             <div style={{ fontSize: 40, marginBottom: 16 }}>⏳</div>
             <p style={{ fontFamily: 'Inter', fontSize: 14, color: 'var(--ink-4)' }}>Loading your data…</p>
           </div>
-        ) : tests.length === 0 ? (
+        ) : tests.length === 0 && activeTab !== 'skills' ? (
           <EmptyState />
         ) : (
           <>
+            {/* ══ SKILLS TAB — independent of test history; seeded at
+                questionnaire completion, nudged by quiz results since ══ */}
+            {activeTab === 'skills' && (
+              <div className="animate-fade-in space-y-5">
+                <div className="card depth-card p-6" style={{ background: 'linear-gradient(135deg, var(--primary-bg), rgba(124,58,237,0.06))', borderColor: 'var(--primary-border)' }}>
+                  <h3 style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 6 }}>🧩 Skill Gap Analysis</h3>
+                  <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.6 }}>
+                    Five soft skills behind your stream recommendation, seeded from your questionnaire and nudged by every quiz you take. A {SKILL_TARGET}%+ score is considered strong for stream/career readiness.
+                  </p>
+                </div>
+
+                {skills === null ? (
+                  <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-4)', textAlign: 'center', padding: 30 }}>Loading skill data…</p>
+                ) : Object.keys(skills).length === 0 ? (
+                  <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-4)', textAlign: 'center', padding: 30 }}>Complete the questionnaire to unlock skill tracking.</p>
+                ) : (
+                  <>
+                    <div className="card depth-card p-6">
+                      <h3 style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 15, color: 'var(--ink)', marginBottom: 16 }}>Current Skills</h3>
+                      <div className="space-y-4">
+                        {Object.entries(SKILL_META).map(([key, meta]) => {
+                          const score = skills[key] ?? 50
+                          const barColor = score >= SKILL_TARGET ? '#16A34A' : score >= 50 ? meta.color : '#EF4444'
+                          return (
+                            <div key={key}>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span style={{ fontFamily: 'DM Sans', fontWeight: 600, fontSize: 13.5, color: 'var(--ink)' }}>{meta.icon} {meta.label}</span>
+                                <span style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 14, color: barColor }}>{score}%</span>
+                              </div>
+                              <div style={{ height: 8, borderRadius: 99, background: 'var(--border)', position: 'relative', overflow: 'hidden' }}>
+                                <div style={{ height: '100%', width: `${score}%`, borderRadius: 99, background: `linear-gradient(90deg, ${barColor}, ${barColor}bb)`, transition: 'width 1s ease' }} />
+                                <div style={{ position: 'absolute', top: 0, left: `${SKILL_TARGET}%`, width: 2, height: '100%', background: 'var(--ink-4)', opacity: 0.5 }} />
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Gap-closing activities for anything under target */}
+                    {Object.entries(SKILL_META).filter(([key]) => (skills[key] ?? 50) < SKILL_TARGET).map(([key, meta]) => {
+                      const score = skills[key] ?? 50
+                      return (
+                        <div key={key} className="card p-6">
+                          <div className="flex items-center gap-3 mb-4">
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${meta.color}18`, fontSize: 18 }}>{meta.icon}</div>
+                            <div>
+                              <h3 style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>Close the gap: {meta.label}</h3>
+                              <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-4)' }}>Current: {score}% · Target: {SKILL_TARGET}%+ · {SKILL_TARGET - score}% gap to close</p>
+                            </div>
+                          </div>
+                          <div className="space-y-2">
+                            {SKILL_ACTIVITIES[key].map((tip, i) => (
+                              <div key={i} className="flex items-start gap-2.5 p-3 rounded-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                                <div className="w-5 h-5 rounded flex items-center justify-center flex-shrink-0 mt-0.5" style={{ background: 'var(--primary-bg)' }}>
+                                  <span style={{ fontSize: 10, color: 'var(--primary)' }}>{i + 1}</span>
+                                </div>
+                                <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.5 }}>{tip}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    })}
+                    {Object.entries(SKILL_META).every(([key]) => (skills[key] ?? 50) >= SKILL_TARGET) && (
+                      <div className="card p-5 text-center">
+                        <p style={{ fontFamily: 'Inter', fontSize: 13, color: '#16A34A', fontWeight: 600 }}>🎉 All tracked skills are at or above target — great work!</p>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <SkillCatalogSection stream={recommendedStream} studentClass={userProfile?.class} />
+              </div>
+            )}
+
             {/* ══ OVERVIEW TAB ══ */}
             {activeTab === 'overview' && (
               <div className="animate-fade-in">
@@ -504,6 +619,60 @@ function EmptyState() {
         Take your first subject test to start tracking your progress, engagement, and improvement areas.
       </p>
       <a href="/tests" className="btn-primary text-sm px-6 py-3 inline-flex">Take First Test →</a>
+    </div>
+  )
+}
+
+// ── "Learn a New Skill" catalog — Start to Learn entry point ────────────
+// Filtered to the student's own recommended stream: an Engineering/Science
+// student sees SQL & coding, a Commerce student sees business tools, an
+// Arts/Humanities student sees writing & communication — not the same list
+// for everyone. Framed around starting in Class 9/10, since by the time
+// stream-specific competition (entrance exams, portfolios, internships)
+// peaks in 11th/12th, an early head start is what separates candidates.
+function SkillCatalogSection({ stream, studentClass }) {
+  const navigate = useNavigate()
+  const copy = SKILL_STREAM_COPY[stream]
+  const relevant = SKILL_CATALOG.filter(s => !s.streams || s.streams.includes(stream))
+
+  return (
+    <div className="card depth-card p-6">
+      <h3 style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 15, color: 'var(--ink)', marginBottom: 4 }}>🚀 Learn a New Skill</h3>
+      <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-3)', marginBottom: copy ? 8 : 16, lineHeight: 1.5 }}>
+        Real, hands-on skills you can build inside STRIDON — write actual code/queries and get them checked for real, not just multiple choice.
+      </p>
+      {copy && (
+        <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--primary)', background: 'var(--primary-bg)', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 12px', marginBottom: 16, lineHeight: 1.5 }}>
+          🎯 Recommended for {copy.name}{studentClass ? ` · ${studentClass}` : ''} — start building these now: {copy.reason}.
+        </p>
+      )}
+      {relevant.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '20px 10px' }}>
+          <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-3)', marginBottom: 12 }}>
+            Complete your stream assessment to see the skills recommended for you.
+          </p>
+          <button onClick={() => navigate('/questionnaire')} className="btn-primary text-xs px-4 py-2">Take the Assessment →</button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {relevant.map(s => (
+            <div key={s.id} className="p-4 rounded-xl flex items-center justify-between gap-3" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+              <div className="flex items-center gap-3">
+                <div style={{ fontSize: 24 }}>{s.icon}</div>
+                <div>
+                  <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>{s.label}</p>
+                  <p style={{ fontFamily: 'Inter', fontSize: 11.5, color: 'var(--ink-4)' }}>{s.desc}</p>
+                </div>
+              </div>
+              {s.available ? (
+                <button onClick={() => navigate(s.path)} className="btn-primary text-xs px-3 py-2" style={{ flexShrink: 0 }}>Start to Learn →</button>
+              ) : (
+                <span style={{ fontFamily: 'Inter', fontSize: 10.5, color: 'var(--ink-4)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 999, padding: '3px 9px', flexShrink: 0 }}>Coming soon</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

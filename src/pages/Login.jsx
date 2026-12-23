@@ -140,6 +140,11 @@ export default function Login() {
               Create one free
             </Link>
           </p>
+          <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-4)', textAlign: 'center', marginTop: 10 }}>
+            <Link to="/teacher" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Teacher portal</Link>
+            {' · '}
+            <Link to="/parent" style={{ color: 'var(--ink-3)', textDecoration: 'none' }}>Parent portal</Link>
+          </p>
         </div>
       </div>
     </div>

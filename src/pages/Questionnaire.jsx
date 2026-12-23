@@ -8,6 +8,7 @@ import { getStreamRecommendation, checkBackendHealth } from '../lib/stridon'
 import { normalizeBackendResult } from '../lib/streamResult'
 import { predictStream } from '../lib/mlPredictor'
 import { seedSkillsFromFeatures } from '../lib/confidence'
+import { appendStreamHistory } from '../lib/streamHistory'
 import Logo from '../components/Logo'
 
 const TOTAL = QUESTIONNAIRE.length
@@ -155,6 +156,21 @@ export default function Questionnaire() {
           })
         } catch (saveErr) {
           console.warn('[STRIDON] Could not save recommendedStream:', saveErr.message)
+        }
+
+        // Periodic reassessment: log this result onto the student's history
+        // instead of only ever keeping the latest one — see
+        // lib/streamHistory.js and pages/CareerTwin.jsx for the trend view
+        // this makes possible. Never blocks submission on failure.
+        try {
+          await appendStreamHistory(user.uid, {
+            recommended: effective.recommended,
+            confidence: effective.confidence,
+            probabilities: effective.probabilities,
+            fromBackend: !!effective.fromBackend,
+          })
+        } catch (histErr) {
+          console.warn('[STRIDON] Could not append stream history:', histErr.message)
         }
       }
 

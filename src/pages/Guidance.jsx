@@ -10,6 +10,7 @@ import TiltCard           from '../components/TiltCard'
 import { callAIStream, callAI, isAIConfigured, getConfiguredProviderNames } from '../lib/ai'
 import { predictStream }  from '../lib/mlPredictor'
 import { renderMd }       from '../lib/markdown'
+import { LANGUAGES }      from '../data/languages'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getLevel(xp = 0) {
@@ -441,6 +442,9 @@ export default function Guidance() {
   const [listening, setListening]       = useState(false)
   const [activeCategory, setActiveCategory] = useState(null)
   const [showQuick, setShowQuick]       = useState(true)
+  const [langCode, setLangCode]         = useState(() => localStorage.getItem('stridonMentorLang') || 'en')
+  const language = LANGUAGES.find(l => l.code === langCode) || LANGUAGES[0]
+  useEffect(() => { localStorage.setItem('stridonMentorLang', langCode) }, [langCode])
   const endRef   = useRef(null)
   const inputRef = useRef(null)
 
@@ -502,7 +506,14 @@ export default function Guidance() {
       .map(m => `${m.role === 'user' ? 'Student' : 'Mentor'}: ${m.text}`)
       .join('\n\n')
 
-    const fullPrompt = `${buildMentorPrompt(userProfile, testResults, streakData, dailyTasks, rlState, mlBackendResult)}
+    // Auto-detect-first: mirror whatever language the student's message is
+    // actually in (natural script, not transliteration), rather than forcing
+    // the picker's language regardless of input — the picker only sets which
+    // language voice input listens for and is a fallback when the message
+    // is ambiguous (e.g. a short reply that reads the same in any language).
+    const languageInstruction = `\n\nLANGUAGE: Detect the language of the student's latest message and reply entirely in that same language, in its natural script — not transliterated, not a translation note. If the message is ambiguous or language-neutral, default to ${language.promptName}.`
+
+    const fullPrompt = `${buildMentorPrompt(userProfile, testResults, streakData, dailyTasks, rlState, mlBackendResult)}${languageInstruction}
 
 CONVERSATION HISTORY
 ${convo}
@@ -593,7 +604,7 @@ Mentor:`
   function startVoice() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SR) return alert('Voice input works in Chrome or Edge.')
-    const r = new SR(); r.lang = 'en-IN'
+    const r = new SR(); r.lang = language.speech
     r.onresult = e => { setInput(e.results[0][0].transcript); setListening(false) }
     r.onerror = r.onend = () => setListening(false)
     r.start(); setListening(true)
@@ -603,7 +614,13 @@ Mentor:`
     if (!window.speechSynthesis) return
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text.replace(/<[^>]*>/g,'').slice(0,600))
-    u.lang = 'en-IN'; u.rate = 0.92
+    u.lang = language.speech; u.rate = 0.92
+    // Prefer a voice that actually matches the selected language, when the
+    // browser has one installed — without this, non-English text is often
+    // read aloud with an English voice/accent even though `lang` is set.
+    const voices = window.speechSynthesis.getVoices()
+    const match = voices.find(v => v.lang === language.speech) || voices.find(v => v.lang?.startsWith(language.code))
+    if (match) u.voice = match
     window.speechSynthesis.speak(u)
   }
 
@@ -830,8 +847,21 @@ Mentor:`
 
           {/* Input */}
           <div className="card depth-card p-3">
+            <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:8, flexWrap:'wrap' }}>
+              <span style={{ fontFamily:'Inter', fontSize:10.5, color:'var(--ink-4)', marginRight:2 }}>🌐 Reply in:</span>
+              {LANGUAGES.map(l => (
+                <button key={l.code} onClick={() => setLangCode(l.code)} title={`Voice + chat in ${l.label}`}
+                  style={{
+                    fontFamily:'Inter', fontSize:11.5, fontWeight: langCode === l.code ? 700 : 400,
+                    color: langCode === l.code ? 'var(--primary)' : 'var(--ink-3)',
+                    background: langCode === l.code ? 'var(--primary-bg)' : 'transparent',
+                    border: `1px solid ${langCode === l.code ? 'var(--primary-border)' : 'var(--border)'}`,
+                    borderRadius:999, padding:'2px 10px', cursor:'pointer', transition:'all .15s',
+                  }}>{l.label}</button>
+              ))}
+            </div>
             <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-              <button onClick={startVoice} disabled={listening} title="Voice input"
+              <button onClick={startVoice} disabled={listening} title={`Voice input (${language.label})`}
                 style={{
                   width:40, height:40, borderRadius:12, flexShrink:0, fontSize:16,
                   background: listening ? '#FEE2E2' : 'var(--surface-2)',
@@ -867,7 +897,7 @@ Mentor:`
             </div>
             {listening && (
               <p style={{ fontFamily:'Inter', fontSize:11, color:'var(--accent)', marginTop:6, textAlign:'center' }}>
-                🎙️ Listening… speak now
+                🎙️ Listening in {language.label}… speak now
               </p>
             )}
           </div>

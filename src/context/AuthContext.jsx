@@ -167,12 +167,14 @@ export function AuthProvider({ children }) {
   // emailed via SMTP. See src/lib/otpApi.js.
   async function requestEmailOtp() {
     if (!user) throw new Error('Not signed in.')
-    return sendEmailOtp(user.uid, user.email)
+    const idToken = await user.getIdToken()
+    return sendEmailOtp(user.uid, user.email, idToken)
   }
 
   async function confirmEmailOtp(code) {
     if (!user) throw new Error('Not signed in.')
-    await verifyEmailOtp(user.uid, code)
+    const idToken = await user.getIdToken()
+    await verifyEmailOtp(user.uid, code, idToken)
     setUserProfile(prev => ({ ...prev, emailVerified: true }))
   }
 

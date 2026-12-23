@@ -68,6 +68,15 @@ export const RESOURCE_CATALOG = [
     env: 'GEMINI_API_KEY',
   },
   {
+    key: 'gemini_chapter_explanation',
+    name: 'Gemini Chapter Tutor (server)',
+    category: 'AI Providers',
+    provider: 'Google AI Studio',
+    side: 'server',
+    purpose: 'Generates chapter explanations cached in Firestore. Key stays server-side.',
+    env: 'GEMINI_API_KEY',
+  },
+  {
     key: 'syllabus_scrape',
     name: 'Board syllabus fetcher',
     category: 'Content Sources',

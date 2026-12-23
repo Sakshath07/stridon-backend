@@ -23,7 +23,7 @@ import { resetResourceCounts } from '../lib/adminApi'
 import { adminLogout, getAdminUser, watchAdminAuth } from '../lib/adminAuth'
 import {
   subscribeUsers, subscribeAllTestResults, subscribeUserExtras,
-  subscribeResourceUsage, testsForUser, summarizeTests, deleteUserData,
+  subscribeResourceUsage, subscribeCommunity, testsForUser, summarizeTests, deleteUserData,
 } from '../lib/adminData'
 
 // ── small display helpers ────────────────────────────────────────────────
@@ -710,6 +710,131 @@ function UserDetailModal({ user, allTestResults, onClose, onDelete, deleting }) 
   )
 }
 
+// ── teacher / parent detail modals ──────────────────────────────────────
+// Same fixed-overlay shape as UserDetailModal above, built from `community`
+// (already-subscribed teachers/parents/classes/links/invites/materials/
+// meetings — see lib/adminData.js's subscribeCommunity) and `users` (the
+// existing student directory), so opening one of these costs no extra reads.
+
+function ModalShell({ onClose, children }) {
+  return (
+    <div
+      onClick={onClose}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 50, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '24px 16px', overflowY: 'auto' }}
+    >
+      <div onClick={e => e.stopPropagation()} className="card p-6" style={{ maxWidth: 640, width: '100%' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function TeacherDetailModal({ teacher, community, users, onClose }) {
+  const classes = (community?.classes || []).filter(c => c.teacherId === teacher.uid)
+  const materials = (community?.classMaterials || []).filter(m => m.teacherId === teacher.uid)
+  const meetings = (community?.meetings || []).filter(m => m.teacherId === teacher.uid)
+  const invites = (community?.classInvites || []).filter(i => i.teacherId === teacher.uid)
+  const studentsByClass = classes.map(c => ({
+    ...c, students: (users || []).filter(u => u.classId === c.id),
+  }))
+
+  return (
+    <ModalShell onClose={onClose}>
+      <div className="flex items-start justify-between" style={{ marginBottom: 14 }}>
+        <div>
+          <p style={{ fontFamily: 'DM Sans', fontWeight: 800, fontSize: 18, color: 'var(--ink)' }}>🧑‍🏫 {teacher.name || 'Unnamed'}</p>
+          <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{teacher.email} · uid {teacher.uid}</p>
+          <div style={{ marginTop: 8 }}>
+            {teacher.school && <Pill>{teacher.school}</Pill>}
+            <Pill color="#7C3AED" bg="#7C3AED12" border="#7C3AED35">{classes.length} class{classes.length === 1 ? '' : 'es'}</Pill>
+            <Pill>{fmtDate(teacher.createdAt)} joined</Pill>
+          </div>
+        </div>
+        <button onClick={onClose} style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-3)', background: 'none', border: 'none', cursor: 'pointer' }}>✕ Close</button>
+      </div>
+
+      <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 13, color: 'var(--ink)', marginBottom: 8 }}>Classes & Rosters</p>
+      {studentsByClass.length === 0 ? (
+        <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-4)', marginBottom: 14 }}>No classes created yet.</p>
+      ) : studentsByClass.map(c => (
+        <div key={c.id} className="p-3 rounded-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', marginBottom: 8 }}>
+          <div className="flex items-center justify-between" style={{ marginBottom: c.students.length ? 6 : 0 }}>
+            <span style={{ fontFamily: 'Inter', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>{c.name}</span>
+            <span style={{ fontFamily: 'JetBrains Mono', fontSize: 10.5, color: 'var(--ink-4)' }}>{c.id}</span>
+          </div>
+          {c.students.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {c.students.map(s => (
+                <span key={s.uid} style={{ fontFamily: 'Inter', fontSize: 11, color: 'var(--ink-2)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 999, padding: '2px 8px' }}>
+                  {s.name}{s.recommendedStream ? ` · ${STREAM_META[s.recommendedStream]?.name || s.recommendedStream}` : ''}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" style={{ marginTop: 14 }}>
+        <div className="p-3 rounded-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <p style={{ fontFamily: 'Inter', fontSize: 10.5, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>Materials shared</p>
+          <p style={{ fontFamily: 'DM Sans', fontWeight: 800, fontSize: 18, color: 'var(--ink)' }}>{materials.length}</p>
+        </div>
+        <div className="p-3 rounded-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <p style={{ fontFamily: 'Inter', fontSize: 10.5, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>Meetings scheduled</p>
+          <p style={{ fontFamily: 'DM Sans', fontWeight: 800, fontSize: 18, color: 'var(--ink)' }}>{meetings.length}</p>
+        </div>
+        <div className="p-3 rounded-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <p style={{ fontFamily: 'Inter', fontSize: 10.5, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>Invites sent</p>
+          <p style={{ fontFamily: 'DM Sans', fontWeight: 800, fontSize: 18, color: 'var(--ink)' }}>{invites.length}</p>
+          <p style={{ fontFamily: 'Inter', fontSize: 10, color: 'var(--ink-4)', marginTop: 2 }}>
+            {invites.filter(i => i.status === 'accepted').length} accepted · {invites.filter(i => i.status === 'pending').length} pending
+          </p>
+        </div>
+      </div>
+    </ModalShell>
+  )
+}
+
+function ParentDetailModal({ parent, community, users, onClose }) {
+  const links = (community?.parentLinks || []).filter(l => l.parentId === parent.uid)
+  const children = links.map(l => (users || []).find(u => u.uid === l.studentUid)).filter(Boolean)
+
+  return (
+    <ModalShell onClose={onClose}>
+      <div className="flex items-start justify-between" style={{ marginBottom: 14 }}>
+        <div>
+          <p style={{ fontFamily: 'DM Sans', fontWeight: 800, fontSize: 18, color: 'var(--ink)' }}>👨‍👩‍👧 {parent.name || 'Unnamed'}</p>
+          <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{parent.email} · uid {parent.uid}</p>
+          <div style={{ marginTop: 8 }}>
+            <Pill color="#16A34A" bg="#16A34A12" border="#16A34A35">{children.length} child{children.length === 1 ? '' : 'ren'} linked</Pill>
+            <Pill>{fmtDate(parent.createdAt)} joined</Pill>
+          </div>
+        </div>
+        <button onClick={onClose} style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-3)', background: 'none', border: 'none', cursor: 'pointer' }}>✕ Close</button>
+      </div>
+
+      <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 13, color: 'var(--ink)', marginBottom: 8 }}>Linked Children</p>
+      {children.length === 0 ? (
+        <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-4)' }}>{links.length > 0 ? 'Linked student record not found (may have been deleted).' : 'No children linked yet.'}</p>
+      ) : children.map(c => (
+        <div key={c.uid} className="p-3 rounded-lg" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', marginBottom: 8 }}>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <p style={{ fontFamily: 'Inter', fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{c.name}</p>
+              <p style={{ fontFamily: 'Inter', fontSize: 11, color: 'var(--ink-4)' }}>{c.class || '—'} · {c.board || '—'}{c.school ? ` · ${c.school}` : ''}</p>
+            </div>
+            {c.recommendedStream && (
+              <Pill color={STREAM_META[c.recommendedStream]?.color} bg={`${STREAM_META[c.recommendedStream]?.color}14`} border={`${STREAM_META[c.recommendedStream]?.color}35`}>
+                {STREAM_META[c.recommendedStream]?.name || c.recommendedStream} · {c.recommendedStreamConfidence != null ? `${c.recommendedStreamConfidence}%` : '—'}
+              </Pill>
+            )}
+          </div>
+        </div>
+      ))}
+    </ModalShell>
+  )
+}
+
 // ── page ──────────────────────────────────────────────────────────────────
 
 export default function Admin() {
@@ -729,6 +854,12 @@ export default function Admin() {
   const [deletingUid, setDeletingUid] = useState(null)
   const [deleteUserError, setDeleteUserError] = useState(null)
 
+  const [community, setCommunity] = useState(null)
+  const [teacherSearch, setTeacherSearch] = useState('')
+  const [parentSearch, setParentSearch] = useState('')
+  const [selectedTeacherUid, setSelectedTeacherUid] = useState(null)
+  const [selectedParentUid, setSelectedParentUid] = useState(null)
+
   useEffect(() => {
     // If the admin's own session dies mid-visit (token revoked, signed out
     // elsewhere), bounce to login instead of sitting on a dashboard whose
@@ -739,6 +870,7 @@ export default function Admin() {
   useEffect(() => subscribeUsers(setUsers, e => setUsersError(e.message)), [])
   useEffect(() => subscribeAllTestResults(setAllTestResults, () => {}), [])
   useEffect(() => subscribeResourceUsage(setUsage, e => setUsageError(e.message)), [])
+  useEffect(() => subscribeCommunity(setCommunity, () => {}), [])
 
   function handleSignOut() {
     adminLogout()
@@ -836,6 +968,23 @@ export default function Admin() {
     ))
   }, [users, search])
 
+  const filteredTeachers = useMemo(() => {
+    if (!community) return []
+    const q = teacherSearch.trim().toLowerCase()
+    if (!q) return community.teachers
+    return community.teachers.filter(t => matchesQuery([t.name, t.email, t.school, t.uid], q))
+  }, [community, teacherSearch])
+
+  const filteredParents = useMemo(() => {
+    if (!community) return []
+    const q = parentSearch.trim().toLowerCase()
+    if (!q) return community.parents
+    return community.parents.filter(p => matchesQuery([p.name, p.email, p.uid], q))
+  }, [community, parentSearch])
+
+  const selectedTeacher = selectedTeacherUid ? community?.teachers.find(t => t.uid === selectedTeacherUid) : null
+  const selectedParent  = selectedParentUid  ? community?.parents.find(p => p.uid === selectedParentUid)   : null
+
   const byCategory = useMemo(() => {
     if (!usage) return []
     const groups = new Map()
@@ -926,6 +1075,122 @@ export default function Admin() {
           {cohorts.map(c => <CohortRow key={c.board} cohort={c} />)}
         </Section>
 
+        {/* ── Community: teachers, parents, classrooms ── */}
+        <Section icon="🏛️" title="Community">
+          <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)', marginBottom: 14, lineHeight: 1.6 }}>
+            Every teacher/parent account, class, invite, shared material, and scheduled meeting — live.
+          </p>
+          {!community ? (
+            <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-3)' }}>Loading…</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" style={{ marginBottom: 14 }}>
+                <StatCard label="Teachers" value={community.teachers.length} />
+                <StatCard label="Parents" value={community.parents.length} />
+                <StatCard label="Classes" value={community.classes.length} sub={`${community.classMaterials.length} materials shared`} color="#7C3AED" />
+                <StatCard label="Parent-Student Links" value={community.parentLinks.length} color="#16A34A" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="card p-4">
+                  <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 12.5, color: 'var(--ink)', marginBottom: 8 }}>📨 Class Invites</p>
+                  {['pending', 'accepted', 'declined'].map(status => {
+                    const n = community.classInvites.filter(i => i.status === status).length
+                    return (
+                      <div key={status} className="flex justify-between" style={{ padding: '3px 0' }}>
+                        <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)', textTransform: 'capitalize' }}>{status}</span>
+                        <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-2)', fontWeight: 600 }}>{n}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className="card p-4">
+                  <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 12.5, color: 'var(--ink)', marginBottom: 8 }}>🗓️ Upcoming Meetings</p>
+                  {community.meetings.filter(m => new Date(m.scheduledAt) > new Date()).length === 0 ? (
+                    <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-4)' }}>None scheduled.</p>
+                  ) : community.meetings.filter(m => new Date(m.scheduledAt) > new Date()).slice(0, 5).map(m => (
+                    <div key={m.id} className="flex justify-between" style={{ padding: '3px 0' }}>
+                      <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{m.title}</span>
+                      <span style={{ fontFamily: 'Inter', fontSize: 11, color: 'var(--ink-4)' }}>{new Date(m.scheduledAt).toLocaleDateString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </Section>
+
+        {/* ── Teachers directory ── */}
+        <Section
+          icon="🧑‍🏫"
+          title={`Teachers${community ? ` (${community.teachers.length})` : ''}`}
+          right={
+            <input
+              value={teacherSearch} onChange={e => setTeacherSearch(e.target.value)}
+              placeholder="Search name, email, school…"
+              className="input-field" style={{ maxWidth: 240, padding: '6px 10px', fontSize: 12.5 }}
+            />
+          }
+        >
+          {!community && <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-3)' }}>Loading…</p>}
+          {community && filteredTeachers.length === 0 && (
+            <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-4)' }}>{teacherSearch ? `No teachers match "${teacherSearch}".` : 'No teachers registered yet.'}</p>
+          )}
+          {community && filteredTeachers.map(t => {
+            const classes = community.classes.filter(c => c.teacherId === t.uid)
+            const studentCount = (users || []).filter(u => classes.some(c => c.id === u.classId)).length
+            return (
+              <button key={t.uid} onClick={() => setSelectedTeacherUid(t.uid)} className="w-full text-left" style={{
+                display: 'grid', gridTemplateColumns: '1.6fr 1fr 0.6fr 0.6fr', alignItems: 'center', gap: 10,
+                padding: '10px 12px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)',
+                marginBottom: 6, cursor: 'pointer',
+              }}>
+                <div>
+                  <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 13, color: 'var(--ink)' }}>{t.name || 'Unnamed'}</p>
+                  <p style={{ fontFamily: 'Inter', fontSize: 11, color: 'var(--ink-4)' }}>{t.email}</p>
+                </div>
+                <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{t.school || '—'}</span>
+                <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{classes.length} class{classes.length === 1 ? '' : 'es'}</span>
+                <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{studentCount} student{studentCount === 1 ? '' : 's'}</span>
+              </button>
+            )
+          })}
+        </Section>
+
+        {/* ── Parents directory ── */}
+        <Section
+          icon="👨‍👩‍👧"
+          title={`Parents${community ? ` (${community.parents.length})` : ''}`}
+          right={
+            <input
+              value={parentSearch} onChange={e => setParentSearch(e.target.value)}
+              placeholder="Search name, email…"
+              className="input-field" style={{ maxWidth: 240, padding: '6px 10px', fontSize: 12.5 }}
+            />
+          }
+        >
+          {!community && <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-3)' }}>Loading…</p>}
+          {community && filteredParents.length === 0 && (
+            <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-4)' }}>{parentSearch ? `No parents match "${parentSearch}".` : 'No parents registered yet.'}</p>
+          )}
+          {community && filteredParents.map(p => {
+            const links = community.parentLinks.filter(l => l.parentId === p.uid)
+            return (
+              <button key={p.uid} onClick={() => setSelectedParentUid(p.uid)} className="w-full text-left" style={{
+                display: 'grid', gridTemplateColumns: '1.6fr 1fr 0.6fr', alignItems: 'center', gap: 10,
+                padding: '10px 12px', borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)',
+                marginBottom: 6, cursor: 'pointer',
+              }}>
+                <div>
+                  <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 13, color: 'var(--ink)' }}>{p.name || 'Unnamed'}</p>
+                  <p style={{ fontFamily: 'Inter', fontSize: 11, color: 'var(--ink-4)' }}>{p.email}</p>
+                </div>
+                <span />
+                <span style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--ink-3)' }}>{links.length} child{links.length === 1 ? '' : 'ren'} linked</span>
+              </button>
+            )
+          })}
+        </Section>
+
         {/* ── Resource usage ── */}
         <Section
           icon="📊"
@@ -987,6 +1252,12 @@ export default function Admin() {
           user={selectedUser} allTestResults={allTestResults} onClose={() => setSelectedUid(null)}
           onDelete={handleDeleteUser} deleting={deletingUid === selectedUser.uid}
         />
+      )}
+      {selectedTeacher && (
+        <TeacherDetailModal teacher={selectedTeacher} community={community} users={users} onClose={() => setSelectedTeacherUid(null)} />
+      )}
+      {selectedParent && (
+        <ParentDetailModal parent={selectedParent} community={community} users={users} onClose={() => setSelectedParentUid(null)} />
       )}
     </div>
   )

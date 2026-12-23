@@ -84,6 +84,49 @@ export function subscribeConfidence(uid, callback, onError) {
  * so a student's confidence only moves for what they actually demonstrated
  * on THAT subject/skill, not blended across everything.
  */
+/**
+ * Nudges skills directly toward evidence-implied target scores — used by the
+ * Scenario Challenge game (see data/scenarioChallenge.js), which produces
+ * skill signals from narrative choices rather than from a quiz taskType, so
+ * it can't route through TASK_TYPE_TO_SKILL/updateFromDailyCheck above.
+ * `targets` is e.g. { leadership: 85, analytical: 40 } — the implied score
+ * for each skill this choice provided evidence about; unmentioned skills are
+ * left untouched.
+ */
+export async function nudgeSkillsFromScenarios(uid, targets) {
+  const current = await getConfidence(uid)
+  const skills = { ...current.skills }
+  for (const [skill, target] of Object.entries(targets)) {
+    skills[skill] = nudge(skills[skill], target)
+  }
+  try {
+    await setDoc(doc(db, 'confidence', uid), { skills, updatedAt: serverTimestamp() }, { merge: true })
+  } catch (err) {
+    console.warn('[confidence] could not save scenario nudge:', err.message)
+  }
+  return skills
+}
+
+/**
+ * Nudges subject scores from the Knowledge Arena round of the Scenario
+ * Challenge game (see data/scenarioChallenge.js's summarizeKnowledge) — a
+ * fast baseline calibration, not a real test, so it nudges gently just like
+ * updateFromDailyCheck does rather than overwriting outright.
+ */
+export async function nudgeSubjectsFromKnowledgeCheck(uid, subjectScores) {
+  const current = await getConfidence(uid)
+  const subjects = { ...current.subjects }
+  for (const [subject, score] of Object.entries(subjectScores)) {
+    subjects[subject] = nudge(subjects[subject], score)
+  }
+  try {
+    await setDoc(doc(db, 'confidence', uid), { subjects, updatedAt: serverTimestamp() }, { merge: true })
+  } catch (err) {
+    console.warn('[confidence] could not save knowledge-check nudge:', err.message)
+  }
+  return subjects
+}
+
 export async function updateFromDailyCheck(uid, results) {
   const current = await getConfidence(uid)
   const subjects = { ...current.subjects }

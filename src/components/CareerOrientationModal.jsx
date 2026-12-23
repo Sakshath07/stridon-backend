@@ -8,6 +8,8 @@ import { readSaved, writeSaved } from '../lib/savedCareers'
 import { computeUserTraitValues } from '../lib/traitProfile'
 import { useTestResults } from '../context/TestResultsContext'
 import ShareResultButton from './ShareResultButton'
+import { getProjectsForCareer } from '../data/projectRecommendations'
+import LocationOpportunities from './LocationOpportunities'
 
 const TRAIT_AXES = [
   { key: 'analytical',  label: 'Analytical' },
@@ -32,6 +34,7 @@ const TABS = [
   { id: 'overview', label: 'Overview', icon: '🧭' },
   { id: 'roadmap',  label: 'Roadmap',  icon: '🗺️' },
   { id: 'fit',      label: 'Skills & Fit', icon: '🧩' },
+  { id: 'projects', label: 'Build Projects', icon: '🛠️' },
   { id: 'growth',   label: 'Salary & Growth', icon: '📈' },
 ]
 
@@ -230,6 +233,28 @@ export default function CareerOrientationModal({ careerName, streamColor, userPr
 
           {tab === 'roadmap' && (
             <div className="space-y-4">
+              {/* Big-picture flow: Class 10 → stream → this career — the
+                  connective tissue students usually have to piece together
+                  themselves from separate pages. The detailed roadmap below
+                  fills in the middle steps. */}
+              <div className="card p-4" style={{ overflowX: 'auto' }}>
+                <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 12.5, color: 'var(--ink)', marginBottom: 10 }}>🧭 Your Path at a Glance</p>
+                <div className="flex items-center gap-2 flex-nowrap" style={{ minWidth: 'max-content' }}>
+                  {['Class 10', career.stream === 'stem' ? 'Science' : career.stream === 'commerce' ? 'Commerce' : career.stream === 'arts' ? 'Arts' : 'Your Stream', ...(career.roadmap || []).map(s => s.stage), careerName].map((node, i, arr) => (
+                    <span key={i} className="flex items-center gap-2">
+                      <span style={{
+                        fontFamily: 'Inter', fontSize: 11, fontWeight: i === arr.length - 1 ? 700 : 500,
+                        color: i === arr.length - 1 ? color : 'var(--ink-2)',
+                        background: i === arr.length - 1 ? `${color}15` : 'var(--surface-2)',
+                        border: `1px solid ${i === arr.length - 1 ? `${color}40` : 'var(--border)'}`,
+                        borderRadius: 999, padding: '5px 11px', whiteSpace: 'nowrap',
+                      }}>{node}</span>
+                      {i < arr.length - 1 && <span style={{ color: 'var(--ink-4)', fontSize: 12 }}>→</span>}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
               {career.roadmap?.length > 0 ? (
                 <div style={{ position: 'relative', paddingLeft: 22 }}>
                   <div style={{ position: 'absolute', left: 6, top: 6, bottom: 6, width: 2, background: 'var(--border)' }} />
@@ -264,6 +289,8 @@ export default function CareerOrientationModal({ careerName, streamColor, userPr
                   </div>
                 </div>
               )}
+
+              <LocationOpportunities defaultState={userProfile?.state} />
             </div>
           )}
 
@@ -331,6 +358,32 @@ export default function CareerOrientationModal({ careerName, streamColor, userPr
                   This uses the same personality and learning-style signals as your stream recommendation — a mismatch here doesn't rule the career out, it just means you may need to lean on different strengths to thrive in it.
                 </p>
               </div>
+            </div>
+          )}
+
+          {tab === 'projects' && (
+            <div className="space-y-3">
+              <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.6, marginBottom: 4 }}>
+                Hands-on projects to actually test — and prove — your interest in {careerName}, roughly ordered from a weekend build to a serious undertaking.
+              </p>
+              {getProjectsForCareer(careerName, career.stream).map((p, i) => {
+                const diffColor = p.difficulty === 'Beginner' ? '#16A34A' : p.difficulty === 'Intermediate' ? '#D97706' : '#DC2626'
+                const diffBg = p.difficulty === 'Beginner' ? '#F0FDF4' : p.difficulty === 'Intermediate' ? '#FFFBEB' : '#FEF2F2'
+                return (
+                  <div key={i} className="card p-4">
+                    <div className="flex items-start justify-between gap-3 mb-2">
+                      <p style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 13.5, color: 'var(--ink)' }}>{p.name}</p>
+                      <span style={{ fontFamily: 'Inter', fontSize: 10, fontWeight: 700, color: diffColor, background: diffBg, border: `1px solid ${diffColor}30`, borderRadius: 999, padding: '2px 9px', whiteSpace: 'nowrap' }}>{p.difficulty}</span>
+                    </div>
+                    <p style={{ fontFamily: 'Inter', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.6, marginBottom: 8 }}>{p.description}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {p.skills.map(s => (
+                        <span key={s} style={{ fontFamily: 'Inter', fontSize: 10.5, color: 'var(--ink-3)', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 6, padding: '2px 7px' }}>{s}</span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
 

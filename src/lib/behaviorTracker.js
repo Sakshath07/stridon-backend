@@ -98,7 +98,7 @@ export function useBehaviorTracker() {
     const changedBack = (() => {
       if (history.length < 3) return 0
       const seen = new Set()
-      for (let i = 0; i < history.length - 1; i++) {
+      for (let i = 0; i < history.length; i++) {
         if (seen.has(history[i].option)) return 1   // revisited option
         seen.add(history[i].option)
       }

@@ -34,6 +34,22 @@ export function subscribeUsers(callback, onError) {
 }
 
 /**
+ * Live counts/lists across the Teacher/Parent/Classroom ecosystem — one
+ * listener per collection, all admin-only per firestore.rules' isAdmin()
+ * checks added alongside those features. Powers Admin.jsx's Community tab.
+ */
+export function subscribeCommunity(callback, onError) {
+  const state = { teachers: [], parents: [], classes: [], parentLinks: [], classInvites: [], classMaterials: [], meetings: [] }
+  const emit = () => callback({ ...state })
+  const unsubs = ['teachers', 'parents', 'classes', 'parentLinks', 'classInvites', 'classMaterials', 'meetings'].map(name =>
+    onSnapshot(collection(adminDb, name),
+      snap => { state[name] = snap.docs.map(d => ({ id: d.id, ...d.data() })); emit() },
+      err => onError?.(err))
+  )
+  return () => unsubs.forEach(u => u())
+}
+
+/**
  * Every test result, for every student, live. Callback receives a flat
  * array; callers group/filter by `uid` client-side (see summarizeTests and
  * Admin.jsx's per-student filter). One listener for the whole collection

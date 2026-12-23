@@ -43,6 +43,7 @@ export function normalizeBackendResult(parsed) {
     reasoning: parsed.reasoning,
     feature_importance: parsed.feature_importance,
     recommended_stream: parsed.recommended_stream,
+    model_votes: parsed.model_votes || null,
     modelInfo: 'Python ML Backend (Random Forest + SHAP)',
     fromBackend: true,
   }

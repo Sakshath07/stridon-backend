@@ -122,6 +122,20 @@ export function StreakProvider({ children }) {
     } catch (err) { console.error('completeTask save error:', err) }
   }
 
+  // Awards XP outside the daily-task flow (e.g. finishing the Scenario
+  // Challenge game) — completeTask() above is tightly coupled to a specific
+  // task's completion/streak bookkeeping, so a bare XP bump needed its own
+  // path rather than being shoehorned through that one.
+  async function awardBonusXP(amount) {
+    if (!user || !amount) return
+    const newXP = (streakData?.totalXP || 0) + amount
+    const newStreakData = { ...(streakData || {}), totalXP: newXP, updatedAt: serverTimestamp() }
+    setStreakData(newStreakData)
+    try {
+      await setDoc(doc(db, 'streaks', user.uid), { totalXP: newXP, updatedAt: serverTimestamp() }, { merge: true })
+    } catch (err) { console.error('awardBonusXP save error:', err) }
+  }
+
   // ── XP Level calculation ─────────────────────────────────────────────────
   function getLevel(xp = 0) {
     if (xp < 100)  return { level: 1, title: 'Beginner',    next: 100,  color: '#9CA3AF' }
@@ -139,7 +153,7 @@ export function StreakProvider({ children }) {
   return (
     <StreakCtx.Provider value={{
       streakData, dailyTasks, loading,
-      completeTask, getLevel, xp, level,
+      completeTask, awardBonusXP, getLevel, xp, level,
       todayKey,
       completedToday: streakData?.completedDays?.includes(todayKey),
       refresh: loadStreak,

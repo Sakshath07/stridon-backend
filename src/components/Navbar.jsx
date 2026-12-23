@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import Logo from './Logo'
+import InviteBell from './InviteBell'
 
 const NAV = [
   { label: 'Dashboard',  path: '/dashboard' },
@@ -72,6 +73,8 @@ export default function Navbar() {
         {/* Right side: theme toggle + avatar */}
         <div className="flex items-center gap-2 flex-shrink-0">
 
+          <InviteBell />
+
           {/* Theme toggle */}
           <button onClick={toggleTheme} className="theme-toggle" title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}>
             {isDark ? '☀️' : '🌙'}
@@ -138,6 +141,13 @@ export default function Navbar() {
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                   <span style={{ fontSize: 15 }}>🧠</span> My AI Insights
                 </Link>
+                <Link to="/career-twin" onClick={() => setAvatarOpen(false)}
+                      className="flex items-center gap-3 px-4 py-2.5 transition-all duration-150"
+                      style={{ textDecoration: 'none', color: 'var(--ink-2)', fontFamily: 'Inter', fontSize: 13 }}
+                      onMouseEnter={e => e.currentTarget.style.background = 'var(--surface-2)'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                  <span style={{ fontSize: 15 }}>🧬</span> Career Twin
+                </Link>
                 <Link to="/plan" onClick={() => setAvatarOpen(false)}
                       className="flex items-center gap-3 px-4 py-2.5 transition-all duration-150"
                       style={{ textDecoration: 'none', color: 'var(--ink-2)', fontFamily: 'Inter', fontSize: 13 }}
@@ -200,6 +210,11 @@ export default function Navbar() {
                 className="flex items-center px-3 py-2.5 rounded-xl text-sm mb-1"
                 style={{ textDecoration: 'none', fontFamily: 'Inter', color: 'var(--ink-3)' }}>
             🏆 Achievements
+          </Link>
+          <Link to="/career-twin" onClick={() => setMobileOpen(false)}
+                className="flex items-center px-3 py-2.5 rounded-xl text-sm mb-1"
+                style={{ textDecoration: 'none', fontFamily: 'Inter', color: 'var(--ink-3)' }}>
+            🧬 Career Twin
           </Link>
           <button onClick={handleLogout}
                   className="flex items-center w-full px-3 py-2.5 rounded-xl text-sm mt-1"

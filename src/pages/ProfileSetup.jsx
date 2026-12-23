@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext'
 import Logo from '../components/Logo'
 import SearchableSelect from '../components/SearchableSelect'
 import { STATES, DISTRICTS_BY_STATE, detectBoard, loadSchoolsForDistrict } from '../data/indiaLocations'
+import { upsertSchoolDirectory } from '../lib/classroom'
 
 const CLASSES   = ['Class 9','Class 10']
 const BOARDS    = ['CBSE','ICSE','State Board','IB','Cambridge (IGCSE)','Other']
@@ -19,7 +20,7 @@ const INTERESTS = ['Technology & Coding','Science & Research','Arts & Design','M
 const STEPS = ['Account','Profile','Assessment','Dashboard']
 
 export default function ProfileSetup() {
-  const { updateUserProfile } = useAuth()
+  const { updateUserProfile, user, userProfile } = useAuth()
   const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const [step, setStep]       = useState(1)
@@ -130,7 +131,19 @@ export default function ProfileSetup() {
       // Resolve the "Other" placeholder to whatever the student actually typed.
       const languageSubjects = academic.languageSubjects.map(l => l === 'Other' ? customLanguage.trim() : l)
       await updateUserProfile({ ...academic, languageSubjects, interests, studyHoursPerDay, goal: goal.trim(), profileCompleted: true })
-      navigate('/questionnaire')
+      // Minimal, low-sensitivity pointer doc so a teacher at this school can
+      // discover and invite the student — see lib/classroom.js's header.
+      // Never blocks profile completion on failure.
+      try {
+        await upsertSchoolDirectory(user.uid, { name: userProfile?.name || '', school: academic.school, class: academic.class, board: academic.board })
+      } catch (dirErr) {
+        console.warn('[ProfileSetup] school directory write failed:', dirErr.message)
+      }
+      // A playful, skippable discovery game before the real assessment —
+      // see ScenarioChallenge.jsx's header for why this stays a separate,
+      // additive step rather than replacing the 23-question form the ML
+      // model actually depends on.
+      navigate('/scenario-challenge?flow=signup')
     } catch (err) {
       console.error('Profile save error:', err)
       setError('Failed to save. Check your Firebase Firestore is set up and try again.')

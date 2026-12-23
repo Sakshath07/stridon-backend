@@ -8,6 +8,7 @@ import Navbar from '../components/Navbar'
 import TiltCard from '../components/TiltCard'
 import { selectAdaptiveQuestions, computeScore } from '../data/testQuestions'
 import { getSubjectsForBoard, findSubjectMeta, LOCAL_FALLBACK_ID } from '../data/boardSubjects'
+import { getCuratedSyllabus } from '../data/curatedSyllabus'
 import { useRL } from '../context/RLContext'
 import { useBehaviorTracker } from '../lib/behaviorTracker'
 import { fetchDynamicQuestions, fetchSyllabus } from '../lib/dynamicQuestions'
@@ -33,35 +34,29 @@ export default function Tests() {
 // CHAPTER SELECT
 // ══════════════════════════════════════════════════════════════════════════
 function ChapterSelect({ subject, userProfile, onStart, onBack }) {
-  const [state, setState] = useState({ loading: true, chapters: [], dynamic: false, note: '' })
+  const initial = getCuratedSyllabus(userProfile?.board, userProfile?.class, subject.backendSubject || subject.id, userProfile?.state)
+  const [state, setState] = useState({
+    loading: false,
+    chapters: initial?.chapters || [],
+    dynamic: false,
+    note: initial?.note || '',
+  })
   const [picked, setPicked] = useState(null) // null = All Chapters (Mixed)
-  const skippedRef = useRef(false)
 
   useEffect(() => {
-    if (!userProfile?.board || !userProfile?.class) { setState({ loading: false, chapters: [], dynamic: false, note: '' }); return }
+    if (!userProfile?.board || !userProfile?.class) return
     let cancelled = false
-    fetchSyllabus(userProfile.board, userProfile.class, subject.backendSubject || subject.id)
+    fetchSyllabus(userProfile.board, userProfile.class, subject.backendSubject || subject.id, userProfile.state)
       .then(data => {
         if (cancelled) return
-        setState({ loading: false, chapters: (data?.chapters || []).filter(Boolean), dynamic: !!data?.dynamic, note: data?.note || '' })
+        if (data?.chapters?.length > 0) {
+          setState({ loading: false, chapters: data.chapters.filter(Boolean), dynamic: !!data.dynamic, note: data.note || '' })
+        }
       })
-      .catch(() => { if (!cancelled) setState({ loading: false, chapters: [], dynamic: false, note: '' }) })
+      .catch(() => {})
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subject.id])
-
-  // Nothing meaningful to choose between (no board data, fetch failed, or a
-  // degenerate single-item list) — skip straight to "all chapters" rather
-  // than block the student on a picker with nothing real to pick.
-  useEffect(() => {
-    if (!state.loading && state.chapters.length <= 1 && !skippedRef.current) {
-      skippedRef.current = true
-      onStart(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.loading, state.chapters.length])
-
-  if (state.loading || state.chapters.length <= 1) return <Loader text={`Loading ${subject.label} chapters…`} />
+  }, [subject.id, userProfile?.board, userProfile?.class])
 
   return (
     <div style={{ minHeight: '100vh' }}>
@@ -210,13 +205,11 @@ function ProctoredTest({ subject, chapter, user, userProfile, testResults, onFin
   // rendered as a UI badge (see the "Challenge mode" note on the subject
   // card) with zero influence on which questions actually got served. Now
   // threaded into BOTH question paths below so "adaptive" is real.
-  const rlAction = getRecommendation(subject.id, lastScore, getSubjectRLData(subject.id)?.lastEngagement)?.action || null
+  const rlRec = getRecommendation(subject.id, lastScore, getSubjectRLData(subject.id)?.lastEngagement)
+  const rlAction = rlRec?.action || null
 
-  // Board-specific subjects (e.g. ICSE's Physics/Chemistry/Biology) don't
-  // each have their own hand-written static bank — they borrow the closest
-  // umbrella subject's local questions as the zero-latency starting point,
-  // swapped out below for the real, board-grounded set the moment it arrives.
-  const [questions, setQuestions] = useState(() => selectAdaptiveQuestions(LOCAL_FALLBACK_ID[subject.id] || subject.id, lastScore, seenIds, rlAction))
+  // Local static bank is strictly isolated per subject and filtered by chapter
+  const [questions, setQuestions] = useState(() => selectAdaptiveQuestions(LOCAL_FALLBACK_ID[subject.id] || subject.id, lastScore, seenIds, rlAction, chapter))
   const TOTAL = questions.length
 
   // ── Dynamic, syllabus-grounded questions ─────────────────────────────
@@ -236,7 +229,7 @@ function ProctoredTest({ subject, chapter, user, userProfile, testResults, onFin
     let cancelled = false
     getSeenHashes(user?.uid, subject.id).then(excludeHashes =>
       fetchDynamicQuestions(userProfile.board, userProfile.class, subject.backendSubject || subject.id, 10, {
-        excludeHashes, difficultyBias: rlAction, chapter,
+        excludeHashes, difficultyBias: rlAction, chapter, state: userProfile.state,
       })
     )
       .then(data => {
@@ -514,13 +507,26 @@ function ProctoredTest({ subject, chapter, user, userProfile, testResults, onFin
           <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--ink-3)', marginBottom: 8 }}>
             {TOTAL} adaptive questions · {lastScore !== null ? `Last score: ${lastScore}%` : 'First attempt'}
           </p>
-          <p style={{ fontFamily: 'Inter', fontSize: 11.5, color: questionMeta.source === 'dynamic' ? '#16A34A' : 'var(--ink-4)', marginBottom: 20 }}>
-            {questionMeta.loading && '⏳ Checking for board-aligned questions… (can take up to a minute)'}
+          <p style={{ fontFamily: 'Inter', fontSize: 11.5, color: questionMeta.source === 'dynamic' ? '#16A34A' : 'var(--ink-4)', marginBottom: 12 }}>
+            {questionMeta.loading && '⏳ Aligning questions with syllabus… (you can start right away)'}
             {!questionMeta.loading && questionMeta.source === 'dynamic' && (
               <>✓ Grounded in your {userProfile?.board} {userProfile?.class} syllabus{questionMeta.syllabusDynamic ? ' (live)' : ' (reference)'}{chapter ? ` · ${chapter}` : ''}</>
             )}
-            {!questionMeta.loading && questionMeta.source === 'local' && userProfile?.board && 'Using the standard question bank (board-specific set unavailable right now)'}
+            {!questionMeta.loading && questionMeta.source === 'local' && userProfile?.board && '✓ Adaptive question bank ready'}
           </p>
+
+          {/* Q-Learning Reinforcement Learning Policy Indicator */}
+          <div className="mb-5 p-2.5 rounded-xl text-left" style={{ background: 'rgba(79, 110, 247, 0.08)', border: '1px solid rgba(79, 110, 247, 0.2)' }}>
+            <div className="flex items-center gap-2 mb-1">
+              <span style={{ fontSize: 13 }}>🧠</span>
+              <span style={{ fontFamily: 'DM Sans', fontWeight: 700, fontSize: 11.5, color: 'var(--primary)', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+                Q-Learning RL Agent Active
+              </span>
+            </div>
+            <p style={{ fontFamily: 'Inter', fontSize: 11.5, color: 'var(--ink-2)', margin: 0, lineHeight: 1.4 }}>
+              {rlRec?.note || 'Adaptive policy balancing question complexity according to your learning curve.'}
+            </p>
+          </div>
 
           {/* Rules */}
           <div className="text-left mb-6 space-y-2">
@@ -541,11 +547,10 @@ function ProctoredTest({ subject, chapter, user, userProfile, testResults, onFin
 
           <button
             onClick={enterFullscreen}
-            disabled={questionMeta.loading}
             className="btn-primary w-full py-3 text-sm"
-            style={{ opacity: questionMeta.loading ? 0.6 : 1, cursor: questionMeta.loading ? 'wait' : 'pointer' }}
+            style={{ cursor: 'pointer' }}
           >
-            {questionMeta.loading ? '⏳ Grounding your test in the syllabus…' : '🛡️ Enter Full-Screen & Begin Test'}
+            🛡️ Enter Full-Screen & Begin Test
           </button>
           <button onClick={() => window.history.back()} className="btn-ghost w-full py-2.5 text-sm mt-2">← Go Back</button>
         </div>

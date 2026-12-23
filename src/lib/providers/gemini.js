@@ -66,7 +66,7 @@ export async function geminiCall(prompt, maxTokens, jsonMode, grounded) {
   let lastErr
   for (const model of MODEL_CHAIN) {
     try { return await attempt(key, model, prompt, maxTokens, jsonMode, grounded) }
-    catch (err) { lastErr = err; if (err.message !== 'MODEL_NOT_FOUND') throw err }
+    catch (err) { lastErr = err; if (err.message !== 'MODEL_NOT_FOUND' && err.message !== 'SERVICE_DOWN' && err.message !== 'TIMEOUT') throw err }
   }
   throw lastErr
 }
@@ -77,7 +77,7 @@ export async function geminiStream(prompt, maxTokens, onChunk, grounded) {
   let lastErr
   for (const model of MODEL_CHAIN) {
     try { return await streamOne(key, model, prompt, maxTokens, grounded, onChunk) }
-    catch (err) { lastErr = err; if (err.message !== 'MODEL_NOT_FOUND') throw err }
+    catch (err) { lastErr = err; if (err.message !== 'MODEL_NOT_FOUND' && err.message !== 'SERVICE_DOWN' && err.message !== 'TIMEOUT') throw err }
   }
   throw lastErr
 }

@@ -156,7 +156,10 @@ export function predictStream(userProfile, testResults = []) {
 // ── Flask API integration (async) ────────────────────────────────────────────
 // Tries Flask API first, falls back to client-side prediction
 export async function predictStreamFromAPI(userProfile, testResults = []) {
-  const ML_API_URL = 'http://localhost:5000'
+  const ML_API_URL = import.meta.env.VITE_LEGACY_ML_API_URL || ''
+  if (!ML_API_URL) {
+    return { ...predictStream(userProfile, testResults), source: 'client' }
+  }
 
   // Build subject averages
   const subjectMap = testResults.reduce((acc, r) => {

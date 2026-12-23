@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Navbar from '../components/Navbar'
 import TiltCard from '../components/TiltCard'
+import FamilyClassroomCard from '../components/FamilyClassroomCard'
 
 const CLASSES   = ['Class 9','Class 10']
 const BOARDS    = ['CBSE','ICSE','State Board','IB','Cambridge (IGCSE)','Other']
@@ -308,6 +309,8 @@ export default function Profile() {
             )}
           </div>
         </div>
+
+        <FamilyClassroomCard userProfile={userProfile} onProfileChange={updateUserProfile} />
 
         {/* Bottom save button (editing mode) */}
         {editing && (

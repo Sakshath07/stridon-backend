@@ -18,6 +18,7 @@ import { markCareerExplored } from '../lib/careerExploration'
 import ShareResultButton from '../components/ShareResultButton'
 import WhatIfSimulator from '../components/WhatIfSimulator'
 import { computeMLFeatures } from '../data/questionnaire'
+import { submitPredictionFeedback, hasRatedLocally, markRatedLocally } from '../lib/predictionFeedback'
 const STREAM_META = {
   stem:       { name: 'Science (PCM/PCB)', color: '#4F6EF7', emoji: '⚗️', careers: ['Engineering','Medicine','Data Science','Research','Architecture'] },
   arts:       { name: 'Arts', color: '#EC4899', emoji: '🎨', careers: ['Design','Journalism','Psychology','Fine Arts','Media'] },
@@ -415,6 +416,25 @@ export default function StreamExplanation() {
               ))}
             </div>
 
+            {/* Close-call uncertainty banner — shown when the top two streams
+                are within 15 points of each other, so the student doesn't
+                mistake a genuinely close model output for a confident one. */}
+            {effectiveMlResult.fromBackend && effectiveMlResult.reasoning?.close_call && (
+              <div className="card p-4" style={{ background:'#FFFBEB', border:'1px solid #FDE68A' }}>
+                <div className="flex items-start gap-3">
+                  <span style={{ fontSize:20 }}>⚖️</span>
+                  <div>
+                    <p style={{ fontFamily:'DM Sans', fontWeight:700, fontSize:13, color:'#92400E', marginBottom:3 }}>
+                      This is a close call — only {effectiveMlResult.reasoning.close_call_gap} points apart
+                    </p>
+                    <p style={{ fontFamily:'Inter', fontSize:12.5, color:'#92400E', lineHeight:1.6 }}>
+                      {effectiveMlResult.reasoning.alternative_streams}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Stream match breakdown */}
             <div className="card p-5">
               <p style={{ fontFamily:'DM Sans', fontWeight:700, fontSize:14, color:'var(--ink)', marginBottom:12 }}>🎯 Stream Match Breakdown</p>
@@ -451,6 +471,12 @@ export default function StreamExplanation() {
                 </div>
               </div>
             )}
+
+            <PredictionFeedbackWidget
+              uid={userProfile?.uid}
+              recommendedStream={effectiveMlResult.recommended_stream || effectiveMlResult.recommended}
+              confidence={effectiveMlResult.confidence}
+            />
           </div>
         )}
 
@@ -678,6 +704,45 @@ export default function StreamExplanation() {
                 <p style={{ fontFamily:'Inter', fontSize:11, color:'var(--ink-4)', marginTop:12 }}>
                   ▲ Pointed toward {effectiveMlResult.recommended_stream} &nbsp;·&nbsp; ▼ Pointed toward a different stream
                 </p>
+              </div>
+            )}
+
+            {/* Model agreement — STRIDON's prediction is a soft-voting ensemble
+                of two independent models (RandomForest, weighted 2x, and
+                GradientBoosting, weighted 1x), not one opaque black box. This
+                is a genuinely different transparency signal than SHAP/feature
+                importance: it shows whether the two algorithms themselves
+                actually agree, or whether the ensemble is resolving a split
+                vote — data the backend always computed but never surfaced. */}
+            {effectiveMlResult.fromBackend && effectiveMlResult.model_votes && (
+              <div className="card p-6">
+                <p style={{ fontFamily:'DM Sans', fontWeight:700, fontSize:15, color:'var(--ink)', marginBottom:4 }}>🗳️ Model Agreement</p>
+                <p style={{ fontFamily:'Inter', fontSize:12, color:'var(--ink-3)', marginBottom:16, lineHeight:1.5 }}>
+                  STRIDON's prediction is a weighted vote between two independent models, not one black box. Here's how each voted before being combined.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                  {[
+                    { key:'random_forest', label:'Random Forest', icon:'🌲', vote:effectiveMlResult.model_votes.random_forest },
+                    { key:'gradient_boosting', label:'Gradient Boosting', icon:'📈', vote:effectiveMlResult.model_votes.gradient_boosting },
+                  ].map(m => (
+                    <div key={m.key} className="p-4 rounded-xl" style={{ background:'var(--surface-2)', border:'1px solid var(--border)' }}>
+                      <div className="flex items-center justify-between mb-2">
+                        <span style={{ fontFamily:'Inter', fontSize:12, color:'var(--ink-3)' }}>{m.icon} {m.label}</span>
+                        <span style={{ fontFamily:'Inter', fontSize:10, color:'var(--ink-4)', background:'var(--surface)', border:'1px solid var(--border)', borderRadius:99, padding:'1px 8px' }}>weight ×{m.vote.weight}</span>
+                      </div>
+                      <p style={{ fontFamily:'DM Sans', fontWeight:800, fontSize:18, color:'var(--ink)' }}>{m.vote.stream}</p>
+                      <p style={{ fontFamily:'Inter', fontSize:11, color:'var(--ink-4)', marginTop:2 }}>{Math.round(m.vote.confidence*100)}% confidence</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 p-3 rounded-lg" style={{ background: effectiveMlResult.model_votes.agreement ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${effectiveMlResult.model_votes.agreement ? '#BBF7D0' : '#FDE68A'}` }}>
+                  <span style={{ fontSize:14 }}>{effectiveMlResult.model_votes.agreement ? '✅' : '↔️'}</span>
+                  <p style={{ fontFamily:'Inter', fontSize:12.5, color: effectiveMlResult.model_votes.agreement ? '#166534' : '#92400E' }}>
+                    {effectiveMlResult.model_votes.agreement
+                      ? 'Both models independently agree on this stream — a strong signal.'
+                      : `The models disagree — Random Forest is weighted higher (×2 vs ×1) and its ${effectiveMlResult.model_votes.random_forest.stream} vote is why the final call leans that way.`}
+                  </p>
+                </div>
               </div>
             )}
 
@@ -968,6 +1033,66 @@ export default function StreamExplanation() {
           userProfile={userProfile}
           onClose={closeCareerModal}
         />
+      )}
+    </div>
+  )
+}
+
+// ── Recommendation Feedback Loop ─────────────────────────────────────────
+// A model that never learns whether its own output matched a real
+// student's sense of themselves has no way to improve — this closes that
+// loop by logging structured, honest feedback (see lib/predictionFeedback.js)
+// instead of only ever assuming the recommendation landed correctly.
+function PredictionFeedbackWidget({ uid, recommendedStream, confidence }) {
+  const [rated, setRated] = useState(() => hasRatedLocally(recommendedStream, confidence))
+  const [pendingRating, setPendingRating] = useState(null)
+  const [comment, setComment] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  if (!recommendedStream) return null
+
+  async function submit(rating) {
+    if (rating !== 'accurate' && pendingRating !== rating) { setPendingRating(rating); return }
+    setSubmitting(true)
+    try {
+      await submitPredictionFeedback(uid, { recommendedStream, confidence, rating, comment })
+      markRatedLocally(recommendedStream, confidence)
+      setRated(true)
+    } catch (err) {
+      console.warn('[PredictionFeedback] submit failed:', err.message)
+    } finally { setSubmitting(false) }
+  }
+
+  if (rated) return (
+    <div className="card p-4 text-center">
+      <p style={{ fontFamily:'Inter', fontSize:12.5, color:'var(--ink-3)' }}>🙏 Thanks — your feedback helps STRIDON improve.</p>
+    </div>
+  )
+
+  const OPTIONS = [
+    { key:'accurate', label:'👍 Accurate', color:'#16A34A' },
+    { key:'somewhat', label:'🤔 Somewhat', color:'#D97706' },
+    { key:'inaccurate', label:'👎 Not really', color:'#DC2626' },
+  ]
+
+  return (
+    <div className="card p-5">
+      <p style={{ fontFamily:'DM Sans', fontWeight:700, fontSize:13.5, color:'var(--ink)', marginBottom:10 }}>Did this recommendation feel accurate?</p>
+      <div className="flex gap-2 flex-wrap mb-3">
+        {OPTIONS.map(o => (
+          <button key={o.key} disabled={submitting} onClick={() => submit(o.key)} style={{
+            fontFamily:'Inter', fontSize:12.5, fontWeight:600, color:o.color,
+            background: pendingRating === o.key ? `${o.color}18` : 'var(--surface-2)',
+            border:`1px solid ${pendingRating === o.key ? `${o.color}55` : 'var(--border)'}`,
+            borderRadius:999, padding:'7px 14px', cursor:'pointer', transition:'all .15s',
+          }}>{o.label}</button>
+        ))}
+      </div>
+      {pendingRating && pendingRating !== 'accurate' && (
+        <div className="flex gap-2 flex-wrap items-center">
+          <input value={comment} onChange={e => setComment(e.target.value)} placeholder="What felt off? (optional)" className="input-field" style={{ margin:0, flex:1, minWidth:200 }} />
+          <button disabled={submitting} onClick={() => submit(pendingRating)} className="btn-primary text-xs px-4 py-2">{submitting ? 'Sending…' : 'Submit'}</button>
+        </div>
       )}
     </div>
   )
