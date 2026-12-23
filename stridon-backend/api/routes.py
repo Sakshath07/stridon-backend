@@ -5,11 +5,12 @@ STRIDON API Routes
 import os
 import sys
 import json
-from fastapi import APIRouter, HTTPException, UploadFile, File, BackgroundTasks
+from fastapi import APIRouter, HTTPException, UploadFile, File, Header
 import pandas as pd
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from api.admin_routes import _require_admin
 from api.schemas import (
     BehaviorAnalysisRequest,
     StudentInput, PredictionResponse, TrainRequest, TrainResponse, HealthResponse
@@ -80,17 +81,30 @@ def predict_stream(student: StudentInput):
 # ── Train ──────────────────────────────────────────────────────────────────────
 
 @router.post("/train", response_model=TrainResponse, tags=["Training"])
-def train_model(request: TrainRequest = TrainRequest()):
+def train_model(
+    request: TrainRequest = TrainRequest(),
+    authorization: str | None = Header(default=None),
+    x_admin_key: str | None = Header(default=None),
+):
     """
-    Train (or retrain) the STRIDON ML model.
+    Train (or retrain) the STRIDON ML model. Admin-only.
 
-    - If no dataset_path is provided, uses the default synthetic dataset.
+    - If no dataset_path is provided, uses the default dataset.
     - If you've uploaded your own dataset via /upload-dataset, pass its path here.
     - Returns cross-validation accuracy, per-class metrics, and confusion matrix info.
     """
+    _require_admin(authorization, x_admin_key)
     from ml.trainer import train
 
-    dataset_path = request.dataset_path or DATASET_PATH
+    if request.dataset_path:
+        real_data_dir = os.path.realpath(DATA_DIR)
+        candidate = request.dataset_path if os.path.isabs(request.dataset_path) else os.path.join(DATA_DIR, os.path.basename(request.dataset_path))
+        real_candidate = os.path.realpath(candidate)
+        if os.path.commonpath([real_data_dir, real_candidate]) != real_data_dir:
+            raise HTTPException(status_code=400, detail="dataset_path must reside inside the backend data directory.")
+        dataset_path = real_candidate
+    else:
+        dataset_path = DATASET_PATH
 
     if not os.path.exists(dataset_path):
         # Auto-generate synthetic dataset if none exists
@@ -118,9 +132,13 @@ def train_model(request: TrainRequest = TrainRequest()):
 # ── Upload Dataset ─────────────────────────────────────────────────────────────
 
 @router.post("/upload-dataset", tags=["Training"])
-async def upload_dataset(file: UploadFile = File(...)):
+async def upload_dataset(
+    file: UploadFile = File(...),
+    authorization: str | None = Header(default=None),
+    x_admin_key: str | None = Header(default=None),
+):
     """
-    Upload your own CSV dataset to train the model.
+    Upload your own CSV dataset to train the model. Admin-only.
 
     The CSV must have these columns:
     - personality, learning_style
@@ -131,7 +149,8 @@ async def upload_dataset(file: UploadFile = File(...)):
       extracurricular_coding_robotics, extracurricular_ngo_social, extracurricular_science_club
     - recommended_stream (Science / Commerce / Arts)
     """
-    if not file.filename.endswith(".csv"):
+    _require_admin(authorization, x_admin_key)
+    if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are accepted.")
 
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -157,12 +176,18 @@ async def upload_dataset(file: UploadFile = File(...)):
 # ── Augment Dataset ────────────────────────────────────────────────────────────
 
 @router.post("/augment-dataset", tags=["Training"])
-async def augment_dataset(file: UploadFile = File(...), n_synthetic: int = 400):
+async def augment_dataset(
+    file: UploadFile = File(...),
+    n_synthetic: int = 400,
+    authorization: str | None = Header(default=None),
+    x_admin_key: str | None = Header(default=None),
+):
     """
     Upload your small real dataset. STRIDON will augment it with synthetic data
-    and save the combined dataset for training.
+    and save the combined dataset for training. Admin-only.
     """
-    if not file.filename.endswith(".csv"):
+    _require_admin(authorization, x_admin_key)
+    if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only CSV files are accepted.")
 
     from ml.dataset_generator import augment_with_real_data
@@ -252,10 +277,15 @@ def analyze_behavior(request: BehaviorAnalysisRequest):
 
 
 @router.post("/train-behavior", tags=["Behavior"])
-def train_behavior_model_endpoint(n_sessions: int = 2000):
-    """Retrain the behavioral analysis model. Call after collecting real student data."""
+def train_behavior_model_endpoint(
+    n_sessions: int = 2000,
+    authorization: str | None = Header(default=None),
+    x_admin_key: str | None = Header(default=None),
+):
+    """Retrain the behavioral analysis model. Admin-only. Call after collecting real student data."""
+    _require_admin(authorization, x_admin_key)
     try:
-        from ml.behavior_model import train_behavior_model, _analyzer
+        from ml.behavior_model import train_behavior_model
         import ml.behavior_model as bm
         metrics = train_behavior_model(n_sessions)
         bm._analyzer = None  # reset singleton

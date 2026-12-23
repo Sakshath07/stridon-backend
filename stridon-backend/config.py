@@ -1,16 +1,22 @@
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-MODEL_DIR = "models"
-DATA_DIR = "data"
+MODEL_DIR = os.path.join(BASE_DIR, "models")
+DATA_DIR = os.path.join(BASE_DIR, "data")
 DATASET_PATH = os.path.join(DATA_DIR, "stridon_dataset.csv")
 MODEL_PATH = os.path.join(MODEL_DIR, "stridon_model.joblib")
 PREPROCESSOR_PATH = os.path.join(MODEL_DIR, "preprocessor.joblib")
 LABEL_ENCODER_PATH = os.path.join(MODEL_DIR, "label_encoder.joblib")
 
-FIREBASE_CREDENTIALS_PATH = os.getenv("FIREBASE_CREDENTIALS_PATH", "firebase_credentials.json")
+_raw_fb_creds_path = os.getenv("FIREBASE_CREDENTIALS_PATH", "firebase_credentials.json")
+FIREBASE_CREDENTIALS_PATH = (
+    _raw_fb_creds_path
+    if os.path.isabs(_raw_fb_creds_path)
+    else os.path.join(BASE_DIR, _raw_fb_creds_path)
+)
 # Alternative to the file path above: paste the *entire contents* of the
 # service-account JSON as one env var. Same credential, just easier to set
 # on hosts like Render where uploading a file isn't straightforward — you

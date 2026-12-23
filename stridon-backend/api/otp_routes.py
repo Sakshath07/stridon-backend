@@ -22,7 +22,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
 from pydantic import BaseModel, EmailStr
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,11 +31,29 @@ from config import (
     OTP_TTL_MINUTES, OTP_MAX_ATTEMPTS, SMTP_HOST, SMTP_PORT, SMTP_USER,
     SMTP_PASSWORD, SMTP_FROM, OTP_DEV_MODE,
 )
-from firebase_admin_client import get_db, status as firebase_status
+from firebase_admin_client import get_auth, get_db, status as firebase_status
 from usage import record_usage
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _verify_caller(authorization: str | None, expected_uid: str) -> dict:
+    """Requires a valid Firebase ID token belonging to expected_uid."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Sign-in required to manage email verification.")
+    token = authorization[7:].strip()
+    try:
+        fb_auth = get_auth()
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    try:
+        decoded = fb_auth.verify_id_token(token)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail="Invalid or expired sign-in — please sign in again.")
+    if decoded.get("uid") != expected_uid:
+        raise HTTPException(status_code=403, detail="Cannot verify another user's email address.")
+    return decoded
 
 # Minimum gap between two OTP sends for the same account, so "Resend code"
 # can't be hammered into a mail-bombing / Firestore-write-spam vector.
@@ -212,7 +230,16 @@ def _deliver_email(to_email: str, code: str):
 
 
 @router.post("/auth/otp/send", tags=["Auth"])
-def send_otp(req: SendOtpRequest, background_tasks: BackgroundTasks):
+def send_otp(
+    req: SendOtpRequest,
+    background_tasks: BackgroundTasks,
+    authorization: str | None = Header(default=None),
+):
+    decoded = _verify_caller(authorization, req.uid)
+    token_email = (decoded.get("email") or "").strip().lower()
+    if token_email and token_email != req.email.strip().lower():
+        raise HTTPException(status_code=403, detail="Email address must match your signed-in account.")
+
     try:
         db = get_db()
     except RuntimeError as e:
@@ -247,15 +274,29 @@ def send_otp(req: SendOtpRequest, background_tasks: BackgroundTasks):
             "devNote": f"Email delivery failed — dev mode only. Your code is {code}",
         }
 
-    # Hand the actual send off to a background task so this request can
-    # return the instant the code is stored — the frontend flips to the
-    # code-entry screen right away instead of blocking on mail delivery.
-    background_tasks.add_task(_deliver_email, req.email, code)
+    # On serverless hosts (Vercel), BackgroundTasks may be frozen/terminated
+    # after the response returns — send synchronously there so mail actually
+    # leaves the host. On persistent servers, hand off to BackgroundTasks so
+    # the UI flips immediately without waiting on SMTP latency.
+    if os.getenv("VERCEL"):
+        try:
+            _send_email(req.email, code)
+            record_usage("smtp_otp", ok=True)
+        except (smtplib.SMTPException, OSError) as e:
+            record_usage("smtp_otp", ok=False)
+            logger.error("OTP email delivery to %s failed: %s", req.email, e)
+            raise HTTPException(status_code=502, detail="Could not send verification email. Please try again.")
+    else:
+        background_tasks.add_task(_deliver_email, req.email, code)
     return {"sent": True, "expiresInMinutes": OTP_TTL_MINUTES}
 
 
 @router.post("/auth/otp/verify", tags=["Auth"])
-def verify_otp(req: VerifyOtpRequest):
+def verify_otp(
+    req: VerifyOtpRequest,
+    authorization: str | None = Header(default=None),
+):
+    _verify_caller(authorization, req.uid)
     try:
         db = get_db()
     except RuntimeError as e:

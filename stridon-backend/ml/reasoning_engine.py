@@ -372,7 +372,9 @@ def build_reasoning(
 
     # ── Build paragraphs ──────────────────────────────────────────
 
-    # Para 1: Summary
+    # Para 1: Summary — computed after close-call detection below, since a
+    # close call changes how confidently this should be worded. Placeholder
+    # built first from confidence tier alone; refined once close_call is known.
     summary = (
         f"Based on your personality, interests, and activities, the {stream} stream is your "
         f"best-fit academic path with a {CONFIDENCE_LABELS[conf_label]} match "
@@ -417,13 +419,39 @@ def build_reasoning(
 
     why_stream = f"{STREAM_OVERVIEW[stream]}{interest_str}"
 
-    # Para 5: Alternative streams
+    # Para 5: Alternative streams + close-call detection.
+    # A student whose top two streams are within 15 points of each other is
+    # not getting a confident recommendation, even if we badge it "moderate"
+    # — the model genuinely sees two plausible paths. Saying so explicitly
+    # (rather than just quietly picking the top-1) is more honest than
+    # pretending one stream clearly won.
     alt_text = ""
+    close_call = False
+    close_call_gap = None
     if alt_streams:
+        runner_up = alt_streams[0]
+        gap = all_probabilities[stream] - all_probabilities[runner_up]
+        close_call = gap < 0.15
+        close_call_gap = round(gap * 100)
         alt_probs = [f"{s} ({all_probabilities[s] * 100:.0f}%)" for s in alt_streams]
-        alt_text = (
-            f"Your profile also shows some affinity for {alt_probs[0]}. "
-            f"If you feel uncertain, exploring subjects from both streams before finalising is advisable."
+        if close_call:
+            alt_text = (
+                f"Your result is relatively close between {stream} ({all_probabilities[stream] * 100:.0f}%) "
+                f"and {alt_probs[0]} — only {close_call_gap} points apart. This isn't a clear-cut case, so it's "
+                f"worth exploring both streams (talk to students/teachers in each, look at real subject syllabi) "
+                f"before finalising, rather than treating this as a done decision."
+            )
+        else:
+            alt_text = (
+                f"Your profile also shows some affinity for {alt_probs[0]}. "
+                f"If you feel uncertain, exploring subjects from both streams before finalising is advisable."
+            )
+
+    if close_call:
+        summary = (
+            f"Your result is relatively close between {stream} ({all_probabilities[stream] * 100:.0f}%) and "
+            f"{runner_up} ({all_probabilities[runner_up] * 100:.0f}%) — consider exploring both before deciding, "
+            f"rather than treating {stream} as a certainty."
         )
 
     # ── Full report string ──────────────────────────────────────────
@@ -461,5 +489,7 @@ def build_reasoning(
         "areas_to_develop": issues,
         "negative_factors": negatives,
         "alternative_streams": alt_text,
+        "close_call": close_call,
+        "close_call_gap": close_call_gap,
         "full_report": full_report,
     }

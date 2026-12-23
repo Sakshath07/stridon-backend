@@ -165,11 +165,21 @@ def get_user_detail(
 # Every collection keyed uid == doc id, deleted outright.
 _UID_KEYED_COLLECTIONS = (
     "users", "streaks", "dailyTasks", "rl_state", "achievements",
-    "confidence", "questionHistory", "emailOtps",
+    "confidence", "questionHistory", "emailOtps", "improvement",
+    "streamHistory", "scenarioChallenge", "skillProgress", "schoolDirectory",
 )
-# Collections where uid is a field on each doc, not the doc id — every
-# matching doc across these gets deleted too.
-_UID_FIELD_COLLECTIONS = ("testResults", "pulseChecks", "shareLinks")
+# Collections where a field equals the student's uid — every matching doc
+# across these gets deleted too.
+_UID_FIELD_QUERIES = (
+    ("testResults", "uid"),
+    ("pulseChecks", "uid"),
+    ("shareLinks", "uid"),
+    ("predictionFeedback", "uid"),
+    ("taskCompletions", "uid"),
+    ("classInvites", "studentUid"),
+    ("parentLinks", "studentUid"),
+    ("familyCodes", "studentUid"),
+)
 
 
 @router.delete("/admin/users/{uid}", tags=["Admin"])
@@ -183,7 +193,10 @@ def delete_user(
     can't just sign back in and regenerate a `users/{uid}` doc) plus every
     Firestore document keyed to their uid — profile, tests, streaks, daily
     tasks, adaptive-difficulty state, achievements, confidence scores,
-    question history, pulse checks, share links, and any pending email OTP.
+    question history, pulse checks, share links, stream history, scenario
+    challenge, skill progress, school directory entry, invites, parent links,
+    family codes, task completions, prediction feedback, message threads,
+    and any pending email OTP.
     Irreversible — the dashboard confirms with the admin before calling this.
     """
     _require_admin(authorization, x_admin_key)
@@ -199,10 +212,14 @@ def delete_user(
             ref.delete()
             deleted_docs += 1
 
-    for coll in _UID_FIELD_COLLECTIONS:
-        for snap in db.collection(coll).where("uid", "==", uid).stream():
+    for coll, field in _UID_FIELD_QUERIES:
+        for snap in db.collection(coll).where(field, "==", uid).stream():
             snap.reference.delete()
             deleted_docs += 1
+
+    for snap in db.collection("messageThreads").where("participants", "array_contains", uid).stream():
+        snap.reference.delete()
+        deleted_docs += 1
 
     try:
         fb_auth = get_auth()

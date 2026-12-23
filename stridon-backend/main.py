@@ -65,15 +65,17 @@ app = FastAPI(
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # ALLOWED_ORIGINS is a comma-separated list of exact origins (e.g.
-# "https://stridon.web.app,https://stridon.firebaseapp.com"). Falls back to "*"
-# only when unset, so local dev without the env var still works.
+# "https://stridon.web.app,https://stridon.firebaseapp.com"). When unset,
+# falls back to "*" with allow_credentials=False (browsers reject the
+# wildcard+credentials combination).
 _allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "").strip()
-ALLOWED_ORIGINS = [o.strip() for o in _allowed_origins_env.split(",") if o.strip()] or ["*"]
+_parsed_origins = [o.strip() for o in _allowed_origins_env.split(",") if o.strip()]
+ALLOWED_ORIGINS = _parsed_origins or ["*"]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=bool(_parsed_origins),
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -52,11 +52,34 @@ REQUEST_HEADERS = {"User-Agent": USER_AGENT}
 # Official curriculum index pages we attempt to scrape. Only boards that
 # actually publish a scrapable, board-wide syllabus document are listed
 # here — see module docstring for why IB/State Board are deliberately not.
+# CBSE/ICSE map to a LIST tried in order (first usable PDF wins) — both
+# boards have moved/renamed this page before, so a stale primary URL
+# degrades to the next candidate instead of straight to the curated fallback.
 BOARD_SOURCES = {
-    "CBSE": "https://cbseacademic.nic.in/curriculum.html",
-    "ICSE": "https://cisce.org/regulations-and-syllabus-icse-2027/",
+    # cbseacademic.nic.in/curriculum.html moved to a dated per-session page;
+    # verified live against the 2026-27 session (plain <a href=".pdf">, same
+    # shape _find_pdf_link_cbse already parses). Old URL kept as a fallback.
+    "CBSE": [
+        "https://cbseacademic.nic.in/curriculum_2027.html",
+        "https://cbseacademic.nic.in/curriculum.html",
+    ],
+    # cisceboard.org's publication page is plain <a href=".pdf"> (simpler
+    # than cisce.org's Elementor markup below) — verified live, tried first.
+    "ICSE": [
+        "https://cisceboard.org/publicationdetailf3bc.html?id=92",
+        "https://cisce.org/regulations-and-syllabus-icse-2027/",
+    ],
     "Cambridge (IGCSE)": "https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-upper-secondary/cambridge-igcse/subjects",
 }
+
+
+def _primary_source_url(board: str) -> str | None:
+    """First candidate URL for a board — used for display/logging only,
+    never for the actual scrape attempt order (see _try_scrape)."""
+    sources = BOARD_SOURCES.get(board)
+    if isinstance(sources, list):
+        return sources[0] if sources else None
+    return sources
 
 # Curated fallback — real NCERT chapter titles CBSE prescribes for Class 9/10
 # (as of recent CBSE academic sessions). Used only when the live scrape+AI
@@ -69,6 +92,14 @@ CBSE_FALLBACK = {
         "Science": ["Matter in Our Surroundings", "Is Matter Around Us Pure", "Atoms and Molecules",
                     "Structure of the Atom", "The Fundamental Unit of Life", "Tissues", "Motion", "Force and Laws of Motion",
                     "Gravitation", "Work and Energy", "Sound", "Improvement in Food Resources"],
+        # Science split into its 3 real component subjects — same NCERT
+        # chapters as "Science" above, just regrouped by subject area (every
+        # title here is copied verbatim from "Science" above, not new
+        # content) so Physics/Chemistry/Biology can be taught as distinct
+        # Learn-dashboard subjects instead of one combined card.
+        "Physics": ["Motion", "Force and Laws of Motion", "Gravitation", "Work and Energy", "Sound"],
+        "Chemistry": ["Matter in Our Surroundings", "Is Matter Around Us Pure", "Atoms and Molecules", "Structure of the Atom"],
+        "Biology": ["The Fundamental Unit of Life", "Tissues", "Improvement in Food Resources"],
         # Key is "Social Science", matching backendSubject in boardSubjects.js
         # exactly (was "Social Studies" — never matched, silently falling
         # through to the generic placeholder whenever the live scrape failed).
@@ -76,6 +107,14 @@ CBSE_FALLBACK = {
                             "Nazism and the Rise of Hitler", "India — Size and Location", "Physical Features of India",
                             "Drainage", "Climate", "Natural Vegetation and Wildlife", "Democracy in the Contemporary World",
                             "What is Democracy? Why Democracy?", "Poverty as a Challenge", "People as Resource"],
+        # Social Science's 4 real component subjects — same chapters as
+        # "Social Science" above, regrouped (matches the 4 separately-coded
+        # real NCERT books: jess1=History, jess2=Geography, jess3=Political
+        # Science, jess4=Economics — see ml/ncert_textbook.py).
+        "History": ["The French Revolution", "Socialism in Europe and the Russian Revolution", "Nazism and the Rise of Hitler"],
+        "Geography": ["India — Size and Location", "Physical Features of India", "Drainage", "Climate", "Natural Vegetation and Wildlife"],
+        "Political Science": ["Democracy in the Contemporary World", "What is Democracy? Why Democracy?"],
+        "Economics": ["Poverty as a Challenge", "People as Resource"],
         "Computer Science": ["Basic Computer Organisation", "Introduction to the Internet and World Wide Web",
                              "Introduction to Open Source Software Concepts",
                              "Emerging Trends — Artificial Intelligence and Machine Learning",
@@ -92,10 +131,17 @@ CBSE_FALLBACK = {
                     "How do Organisms Reproduce?", "Heredity and Evolution", "Light — Reflection and Refraction",
                     "The Human Eye and the Colourful World", "Electricity", "Magnetic Effects of Electric Current",
                     "Our Environment"],
+        "Physics": ["Light — Reflection and Refraction", "The Human Eye and the Colourful World", "Electricity", "Magnetic Effects of Electric Current"],
+        "Chemistry": ["Chemical Reactions and Equations", "Acids, Bases and Salts", "Metals and Non-metals", "Carbon and its Compounds"],
+        "Biology": ["Life Processes", "Control and Coordination", "How do Organisms Reproduce?", "Heredity and Evolution", "Our Environment"],
         "Social Science": ["The Rise of Nationalism in Europe", "Nationalism in India",
                             "The Making of a Global World", "Resources and Development", "Water Resources",
                             "Agriculture", "Minerals and Energy Resources", "Power-sharing", "Federalism",
                             "Political Parties", "Development", "Sectors of the Indian Economy"],
+        "History": ["The Rise of Nationalism in Europe", "Nationalism in India", "The Making of a Global World"],
+        "Geography": ["Resources and Development", "Water Resources", "Agriculture", "Minerals and Energy Resources"],
+        "Political Science": ["Power-sharing", "Federalism", "Political Parties"],
+        "Economics": ["Development", "Sectors of the Indian Economy"],
         "Computer Science": ["Networking Fundamentals", "Data Handling using Python — Lists",
                              "Working with Functions", "Cyber Safety",
                              "Societal Impact — Digital Footprint and Communication Etiquette"],
@@ -279,6 +325,35 @@ GENERIC_FALLBACK = {
                  "Data representation"],
 }
 
+# Per-state honesty notes for "State Board" — what was actually checked for
+# each of these 5 states (live, by hand) and why none is live-scraped yet.
+# Each state's *exam board* (KSEAB, TN's DGE, Telangana's BSE, AP's BSE)
+# only publishes exam logistics (hall tickets, results, RTI) — actual
+# curriculum lives with a separate SCERT body, and none of those SCERT sites
+# held up under real scraping (session/JS-dependent pages, no clean
+# chapter-list page, or — Andhra Pradesh — no SCERT site locatable at all).
+# `state` here is the exact value ProfileSetup.jsx's academic.state saves
+# (from data/indiaDistricts.js's STATES list) — any other/unset state falls
+# through to the generic note in get_syllabus() below.
+STATE_BOARD_NOTES = {
+    "Karnataka": ("Checked karnataka.gov.in's KSEAB (exams only) and DSERT (Karnataka's curriculum body) — "
+                  "no live-scrapable Class 9/10 chapter list found on either. Showing NCERT-aligned reference "
+                  "content, which Karnataka's SSLC syllabus for these core subjects broadly follows."),
+    "Tamil Nadu": ("Checked tn.gov.in's DGE (exams only) and SCERT Tamil Nadu — the SCERT site didn't return "
+                   "scrapable content (likely a JS-rendered page). Showing NCERT-aligned reference content, "
+                   "which Tamil Nadu's syllabus for these core subjects broadly follows."),
+    "Telangana": ("Checked bse.telangana.gov.in (exams only) and SCERT Telangana, which does link a real "
+                  "Syllabus/eTextBooks section — but it's session/postback-dependent and doesn't return real "
+                  "content to a direct request. Showing NCERT-aligned reference content, which Telangana's "
+                  "syllabus for these core subjects broadly follows."),
+    "Kerala": ("Checked keralaboard.net (exams) and Kerala's SCERT, which has a real Textbook Archives portal "
+               "not yet confirmed publicly accessible. Showing NCERT-aligned reference content, which Kerala's "
+               "syllabus for these core subjects broadly follows."),
+    "Andhra Pradesh": ("Checked bse.ap.gov.in (exams only) — Andhra Pradesh's SCERT/curriculum body couldn't be "
+                       "located. Showing NCERT-aligned reference content, which Andhra Pradesh's syllabus for "
+                       "these core subjects broadly follows."),
+}
+
 
 @dataclass
 class SyllabusResult:
@@ -291,8 +366,15 @@ class SyllabusResult:
     note: str = ""
 
 
-def _cache_key(board, class_level, subject):
-    return f"{board}__{class_level}__{subject}".replace(" ", "_")
+def _cache_key(board, class_level, subject, state=None):
+    # `state` folded into the key only for State Board — otherwise two
+    # different states' cached notes/content could bleed into each other
+    # under the same (board, class, subject) key. Other boards are
+    # unaffected (state is always None for them).
+    base = f"{board}__{class_level}__{subject}"
+    if board == "State Board" and state:
+        base += f"__{state}"
+    return base.replace(" ", "_")
 
 
 def _absolute(url, base):
@@ -316,19 +398,67 @@ def _is_overseas_variant(url: str) -> bool:
     return any(marker in low for marker in _OVERSEAS_VARIANT_MARKERS)
 
 
-def _find_pdf_link_cbse(html: str, base_url: str, subject: str) -> str | None:
+def _class_roman(class_level: str) -> str | None:
+    """'Class 9' -> 'IX', 'Class 10' -> 'X'. The 2026-27 curriculum page
+    lists both classes' PDFs on one page for shared (Part 1) subjects, so
+    without this a "Class 10" request could silently get back the Class 9
+    PDF (whichever the subject-keyword match happens to hit first) —
+    confirmed live: Maths_SecP1IX_2026-27.pdf (Class 9) sits right next to
+    Maths_SecP1X_2026-27.pdf (Class 10)."""
+    low = class_level.lower()
+    if "9" in low:
+        return "IX"
+    if "10" in low:
+        return "X"
+    return None
+
+
+def _find_pdf_link_cbse(html: str, base_url: str, class_level: str, subject: str) -> str | None:
     soup = BeautifulSoup(html, "html.parser")
     subject_key = subject.lower().split()[0]
-    candidates = []
+    subject_full = subject.lower()
+    marker = _class_roman(class_level)
+    # "X" (Class 10) is a substring of "IX" (Class 9) — "X_" would match
+    # inside "...SecP1IX_..." too, so Class 10's pattern excludes an "I"
+    # immediately before the "X" via negative lookbehind. Class 9's "IX_" is
+    # already unambiguous on its own.
+    if marker == "X":
+        marker_re = re.compile(r"(?<!I)X_")
+    elif marker:
+        marker_re = re.compile(rf"{re.escape(marker)}_")
+    else:
+        marker_re = None
+
+    # (url, exact_text_match, class_matched) — exact_text_match ranked above
+    # class_matched, since it's what actually fixes the "Science" vs "Social
+    # Science" collision (both contain the word "science", so first-word-only
+    # keyword matching alone can't tell them apart — confirmed live: a plain
+    # "Science" request was silently returning SocialScience_...pdf).
+    scored = []
     for a in soup.find_all("a", href=True):
         text = a.get_text(strip=True).lower()
         href = a["href"]
         if ".pdf" not in href.lower():
             continue
-        if subject_key in text.replace("_", " ") or subject_key in href.lower():
-            candidates.append(_absolute(href, base_url))
-    if not candidates:
+        exact_text_match = text == subject_full
+        keyword_match = subject_key in text.replace("_", " ") or subject_key in href.lower()
+        if not (exact_text_match or keyword_match):
+            continue
+        url = _absolute(href, base_url)
+        class_matched = bool(marker_re and marker_re.search(href))
+        scored.append((url, exact_text_match, class_matched))
+
+    if not scored:
         return None
+    # Best tier available wins outright — e.g. if any exact-text match
+    # exists, only exact-text matches are considered at all (even over a
+    # class-matched-but-wrong-subject candidate); same logic then applies
+    # class-matching within whichever tier is in play.
+    if any(s[1] for s in scored):
+        scored = [s for s in scored if s[1]]
+    if any(s[2] for s in scored):
+        scored = [s for s in scored if s[2]]
+    candidates = [s[0] for s in scored]
     # Prefer whichever candidate has the latest dated variant (e.g.
     # "Mathematics_Sec_2019-20.pdf") if more than one is ever listed —
     # mirrors _find_pdf_link_cambridge's same tie-breaking below. Today CBSE
@@ -406,23 +536,32 @@ def _find_pdf_link_cambridge(subject: str) -> str | None:
     return candidates[0]
 
 
-def _try_scrape(board: str, subject: str) -> str | None:
-    """Best-effort live find of the official syllabus PDF URL for this board/subject."""
-    url = BOARD_SOURCES.get(board)
-    if not url:
-        return None
-    try:
-        if board == "Cambridge (IGCSE)":
-            return _find_pdf_link_cambridge(subject)
-        resp = requests.get(url, headers=REQUEST_HEADERS, timeout=12)
-        resp.raise_for_status()
-    except requests.RequestException:
-        return None
+def _try_scrape(board: str, class_level: str, subject: str) -> str | None:
+    """Best-effort live find of the official syllabus PDF URL for this board/subject.
+    CBSE/ICSE try each candidate index page in order, returning the first
+    one that actually yields a usable PDF link."""
+    if board == "Cambridge (IGCSE)":
+        return _find_pdf_link_cambridge(subject)
 
-    if board == "CBSE":
-        return _find_pdf_link_cbse(resp.text, url, subject)
-    if board == "ICSE":
-        return _find_pdf_link_icse(resp.text, url, subject)
+    sources = BOARD_SOURCES.get(board)
+    if not sources:
+        return None
+    urls = sources if isinstance(sources, list) else [sources]
+
+    for url in urls:
+        try:
+            resp = requests.get(url, headers=REQUEST_HEADERS, timeout=12)
+            resp.raise_for_status()
+        except requests.RequestException:
+            continue
+        if board == "CBSE":
+            found = _find_pdf_link_cbse(resp.text, url, class_level, subject)
+        elif board == "ICSE":
+            found = _find_pdf_link_icse(resp.text, url, subject)
+        else:
+            found = None
+        if found:
+            return found
     return None
 
 
@@ -517,8 +656,33 @@ def _curated_fallback(board: str, class_level: str, subject: str) -> list | None
     return None
 
 
-def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResult:
-    key = _cache_key(board, class_level, subject)
+# These 7 subjects are STRIDON's own split of CBSE/State Board's combined
+# "Science" and "Social Science" into their real component subjects (see
+# CBSE_FALLBACK above) — they are NOT separate CBSE-examined subjects at
+# Class 9/10 (CBSE only starts examining Physics/Chemistry/Biology/
+# Economics/Political Science as standalone subjects from Class 11). A live
+# scrape for e.g. "Physics" against the CBSE curriculum index therefore
+# doesn't fail cleanly — it finds a REAL document, just the Class 11 one
+# (confirmed live: returned "Units and Measurements" etc., genuine Class 11
+# NCERT Physics, for a Class 9 request). So live scraping is skipped
+# entirely for these at CBSE/State Board; the curated fallback (correctly
+# grade-level-scoped, hand-split from the real Class 9/10 Science/Social
+# Science chapters) is used unconditionally instead.
+_SPLIT_SUBJECTS_NO_LIVE_SCRAPE = {"Physics", "Chemistry", "Biology", "History", "Geography", "Political Science", "Economics"}
+
+
+def get_syllabus(db, board: str, class_level: str, subject: str, state: str | None = None) -> SyllabusResult:
+    """
+    `state` is the student's actual state (ProfileSetup.jsx's academic.state)
+    — only meaningful when board == "State Board", where it decides which
+    honest per-state note (STATE_BOARD_NOTES) explains why the reference
+    syllabus is used. It does NOT change the returned chapters today (no
+    state's own syllabus proved live-scrapable — see STATE_BOARD_NOTES for
+    exactly what was checked per state); it's threaded through end-to-end
+    now specifically so a real per-state source, once found, is a one-line
+    addition here rather than a new API surface.
+    """
+    key = _cache_key(board, class_level, subject, state)
     now = time.time()
 
     if db is not None:
@@ -531,8 +695,13 @@ def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResu
         except Exception:
             pass  # cache is best-effort; fall through to live/fallback
 
-    pdf_url = _try_scrape(board, subject)
+    skip_live = board in ("CBSE", "State Board") and subject in _SPLIT_SUBJECTS_NO_LIVE_SCRAPE
+    pdf_url = None if skip_live else _try_scrape(board, class_level, subject)
     chapters, dynamic, note = None, False, ""
+    if skip_live:
+        note = (f"{subject} is taught as part of the combined Science/Social Science syllabus at "
+                f"{class_level}, not as its own board document — using the reference syllabus, split "
+                "out from the real Class 9/10 chapters.")
 
     if pdf_url:
         raw_text = _extract_pdf_text(pdf_url)
@@ -555,9 +724,10 @@ def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResu
                     else f"No detailed reference syllabus curated yet for {board}/{subject}; using a topic-level outline."
         elif not note:
             if board == "State Board":
-                note = ("No single scrapable source exists across India's 28+ individual State Boards — using "
-                        "NCERT/CBSE-aligned chapters as the closest available reference, since most state "
-                        "boards commonly follow similar content for these core subjects.")
+                note = STATE_BOARD_NOTES.get(state) or (
+                    "No single scrapable source exists across India's 28+ individual State Boards — using "
+                    "NCERT/CBSE-aligned chapters as the closest available reference, since most state "
+                    "boards commonly follow similar content for these core subjects.")
             elif board == "IB":
                 note = ("IB's detailed MYP curriculum guides sit behind a school-login programme resource centre, "
                         "not a public site — using representative unit strands instead of a fixed chapter list, "
@@ -567,7 +737,7 @@ def get_syllabus(db, board: str, class_level: str, subject: str) -> SyllabusResu
 
     result = SyllabusResult(
         board=board, class_level=class_level, subject=subject, chapters=chapters,
-        source_url=pdf_url or BOARD_SOURCES.get(board), dynamic=dynamic, note=note,
+        source_url=pdf_url or _primary_source_url(board), dynamic=dynamic, note=note,
     )
 
     if db is not None:

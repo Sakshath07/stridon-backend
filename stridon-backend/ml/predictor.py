@@ -92,9 +92,35 @@ class STRIDONPredictor:
         # size limit, so this needed to go.
         preprocessor = self._pipeline.named_steps["preprocessor"]
         rf_model = self._pipeline.named_steps["classifier"].estimators_[0]
+        gbm_model = self._pipeline.named_steps["classifier"].estimators_[1]
 
         X_row = np.asarray(preprocessor.transform(df))[0]
         actual_prob = float(rf_model.predict_proba(X_row.reshape(1, -1))[0][predicted_idx])
+
+        # ── Ensemble transparency ──────────────────────────
+        # The VotingClassifier only ever surfaces its combined, weighted
+        # verdict — a student never sees that it's actually two separate
+        # models (RandomForest + GradientBoosting) voting, or whether they
+        # agreed. Reporting both individually here lets the UI show genuine
+        # "2 models agree" / "models disagree, RF weighted higher" framing
+        # instead of a single opaque number.
+        rf_probs_full = rf_model.predict_proba(X_row.reshape(1, -1))[0]
+        gbm_probs_full = gbm_model.predict_proba(X_row.reshape(1, -1))[0]
+        rf_idx = int(np.argmax(rf_probs_full))
+        gbm_idx = int(np.argmax(gbm_probs_full))
+        model_votes = {
+            "random_forest": {
+                "stream": str(classes[rf_idx]),
+                "confidence": round(float(rf_probs_full[rf_idx]), 4),
+                "weight": 2,
+            },
+            "gradient_boosting": {
+                "stream": str(classes[gbm_idx]),
+                "confidence": round(float(gbm_probs_full[gbm_idx]), 4),
+                "weight": 1,
+            },
+            "agreement": bool(classes[rf_idx] == classes[gbm_idx]),
+        }
 
         contributions = []
         for i in range(len(X_row)):
@@ -136,6 +162,7 @@ class STRIDONPredictor:
             "all_probabilities": {k: round(v, 4) for k, v in all_probs.items()},
             "reasoning": reasoning,
             "feature_importance": feature_importance_display,
+            "model_votes": model_votes,
         }
 
 

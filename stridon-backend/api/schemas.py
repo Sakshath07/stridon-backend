@@ -59,6 +59,8 @@ class ReasoningOutput(BaseModel):
     areas_to_develop: list[str]
     negative_factors: list[str]
     alternative_streams: str
+    close_call: bool = False
+    close_call_gap: Optional[int] = None
     full_report: str
 
 
@@ -69,14 +71,29 @@ class FeatureImportanceItem(BaseModel):
     impact: Literal["positive", "negative"]
 
 
+class ModelVote(BaseModel):
+    stream: str
+    confidence: float
+    weight: int
+
+
+class ModelVotes(BaseModel):
+    random_forest: ModelVote
+    gradient_boosting: ModelVote
+    agreement: bool
+
+
 # ─── Main prediction response ─────────────────────────────────────────────────
 
 class PredictionResponse(BaseModel):
+    model_config = {"protected_namespaces": ()}
+
     recommended_stream: Literal["Science", "Commerce", "Arts"]
     confidence: float
     all_probabilities: dict[str, float]
     reasoning: ReasoningOutput
     feature_importance: list[FeatureImportanceItem]
+    model_votes: ModelVotes
 
 
 # ─── Training ────────────────────────────────────────────────────────────────
